@@ -26,7 +26,7 @@ class ConsultaApiTest {
     private ProfissionalSaudeService profissionais;
     private MockMvc mvc;
     private static final String ROTINA = """
-            {"modalidade":"ROTINA","data":"2026-11-05","horario":"10:30:00",
+            {"dataHoraFim":"2026-11-05T11:30:00","modalidade":"ROTINA","data":"2026-11-05","horario":"10:30:00",
              "pacienteId":"p1","medicoResponsavelId":"m1","motivo":"Retorno"}
             """;
     private static final String EMERGENCIA = """
@@ -34,7 +34,7 @@ class ConsultaApiTest {
              "pacienteId":"p1","medicoResponsavelId":"m1","prioridade":"CRITICA"}
             """;
     private static final String ESPECIALIZADA = """
-            {"modalidade":"ESPECIALIZADA","data":"2026-11-05","horario":"10:30:00",
+            {"dataHoraFim":"2026-11-05T11:30:00","modalidade":"ESPECIALIZADA","data":"2026-11-05","horario":"10:30:00",
              "pacienteId":"p1","medicoResponsavelId":"m1","especialidade":"Cardiologia"}
             """;
 
@@ -60,7 +60,7 @@ class ConsultaApiTest {
                 .andExpect(jsonPath("$.situacao").value("AGENDADA"))
                 .andExpect(jsonPath("$.motivo").value("Retorno"))
                 .andExpect(jsonPath("$.data").value("2026-11-05"));
-        String outro = cadastrar(ROTINA);
+        String outro = cadastrar(ROTINA.replace("2026-11-05", "2026-11-06"));
         assertNotEquals(id, outro);
         mvc.perform(get("/consultas")).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2));
     }

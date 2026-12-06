@@ -35,9 +35,9 @@ public class ConsultaService {
                 : lerEnum(PrioridadeEmergencia.class, entrada.prioridade(), "Prioridade");
         Atendimento atendimento = switch (modalidade) {
             case ROTINA -> new ConsultaRotina(entrada.data(), entrada.horario(), entrada.pacienteId(),
-                    entrada.medicoResponsavelId(), entrada.motivo(), entrada.observacoes());
+                    entrada.medicoResponsavelId(), entrada.motivo(), entrada.observacoes(), entrada.dataHoraFim());
             case ESPECIALIZADA -> new ConsultaEspecializada(entrada.data(), entrada.horario(), entrada.pacienteId(),
-                    entrada.medicoResponsavelId(), entrada.especialidade(), entrada.observacoes());
+                    entrada.medicoResponsavelId(), entrada.especialidade(), entrada.observacoes(), entrada.dataHoraFim());
             case EMERGENCIA -> new AtendimentoEmergencia(entrada.data(), entrada.horario(), entrada.pacienteId(),
                     entrada.medicoResponsavelId(), prioridade);
         };
@@ -47,6 +47,9 @@ public class ConsultaService {
         String especialidadeProfissional = atendimento instanceof ConsultaEspecializada
                 ? obterEspecialidadeProfissional(atendimento.getMedicoResponsavelId()) : null;
         atendimento.validarCondicoes(especialidadeProfissional);
+        if (atendimento instanceof Consulta consulta) {
+            validarDisponibilidade(null, consulta);
+        }
         // Só publica o registro depois de todas as validações, preservando a situação do domínio.
         String id;
         do {
@@ -79,6 +82,10 @@ public class ConsultaService {
                     && destino == SituacaoConsulta.EM_ATENDIMENTO) {
                 especialidadeProfissional = obterEspecialidadeProfissional(consulta.getMedicoResponsavelId());
             }
+            // Verifica antes da mutação; a rejeição preserva a situação anterior.
+            if (Consulta.ocupaAgenda(destino)) {
+                validarDisponibilidade(id, consulta);
+            }
             consulta.alterarSituacao(destino, especialidadeProfissional);
         } else {
             AtendimentoEmergencia emergencia = (AtendimentoEmergencia) atendimento;
@@ -94,6 +101,20 @@ public class ConsultaService {
             }
         }
         return ConsultaResposta.de(id, atendimento);
+    }
+
+    private void validarDisponibilidade(String idIgnorado, Consulta consulta) {
+        ValidadorAgendamento.validarIntervalo(consulta.getDataHoraInicio(), consulta.getDataHoraFim());
+        for (var registro : registros.entrySet()) {
+            if (!registro.getKey().equals(idIgnorado)
+                    && registro.getValue() instanceof Consulta outra
+                    && Consulta.ocupaAgenda(outra.getSituacao())) {
+                ValidadorAgendamento.validarConflito(consulta.getDataHoraInicio(), consulta.getDataHoraFim(),
+                        consulta.getPacienteId(), consulta.getMedicoResponsavelId(),
+                        outra.getDataHoraInicio(), outra.getDataHoraFim(),
+                        outra.getPacienteId(), outra.getMedicoResponsavelId());
+            }
+        }
     }
 
     private Atendimento obter(String id) {

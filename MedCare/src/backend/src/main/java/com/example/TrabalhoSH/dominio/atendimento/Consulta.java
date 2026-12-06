@@ -1,16 +1,32 @@
 package com.example.TrabalhoSH.dominio.atendimento;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 
 /** Compartilha o fluxo das consultas, sem impô-lo à emergência ou à cirurgia. */
 public abstract class Consulta extends Atendimento {
 
+    private final LocalDateTime dataHoraFim;
+
     private SituacaoConsulta situacao = SituacaoConsulta.AGENDADA;
 
     protected Consulta(LocalDate data, LocalTime horario, String pacienteId,
-                       String medicoResponsavelId) {
+                       String medicoResponsavelId, LocalDateTime dataHoraFim) {
         super(data, horario, pacienteId, medicoResponsavelId);
+        this.dataHoraFim = dataHoraFim;
+    }
+
+    public final LocalDateTime getDataHoraFim() {
+        return dataHoraFim;
+    }
+
+    public final LocalDateTime getDataHoraInicio() {
+        return getData().atTime(getHorario());
+    }
+
+    public static boolean ocupaAgenda(SituacaoConsulta situacao) {
+        return situacao != SituacaoConsulta.CANCELADA && situacao != SituacaoConsulta.NAO_COMPARECEU;
     }
 
     public final SituacaoConsulta getSituacao() {
