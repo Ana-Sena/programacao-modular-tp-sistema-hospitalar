@@ -231,6 +231,61 @@ class ConsultaApiTest {
         }
     }
 
+    @Test
+    void indicadoresRetornamContagensEPeriodoEmJson() throws Exception {
+        String id = cadastrar(ROTINA);
+        alterar(id, "CONFIRMADA", 200);
+        alterar(id, "EM_ATENDIMENTO", 200);
+        alterar(id, "CONCLUIDA", 200);
+        cadastrar(EMERGENCIA);
+        mvc.perform(get("/consultas/indicadores/realizadas")
+                .param("dataInicial", "2026-11-05").param("dataFinal", "2026-11-05"))
+                .andExpect(status().isOk()).andExpect(content().json("""
+                    {"dataInicial":"2026-11-05","dataFinal":"2026-11-05","quantidade":1}
+                    """));
+        mvc.perform(get("/consultas/indicadores/por-modalidade"))
+                .andExpect(status().isOk()).andExpect(content().json("""
+                    [{"modalidade":"ROTINA","quantidade":1},
+                     {"modalidade":"ESPECIALIZADA","quantidade":0},
+                     {"modalidade":"EMERGENCIA","quantidade":1}]
+                    """));
+        mvc.perform(get("/consultas/indicadores/por-modalidade").param("situacao", "CONCLUIDA"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].quantidade").value(1))
+                .andExpect(jsonPath("$[2].quantidade").value(0));
+    }
+
+    @Test
+    void indicadoresVaziosRetornam200ComZeros() throws Exception {
+        mvc.perform(get("/consultas/indicadores/realizadas")
+                .param("dataInicial", "2026-12-01").param("dataFinal", "2026-12-31"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.quantidade").value(0));
+        mvc.perform(get("/consultas/indicadores/por-modalidade"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(3))
+                .andExpect(jsonPath("$[0].quantidade").value(0))
+                .andExpect(jsonPath("$[1].quantidade").value(0))
+                .andExpect(jsonPath("$[2].quantidade").value(0));
+    }
+
+    @Test
+    void indicadoresRejeitamDatasAusentesInvalidasPeriodoInvertidoESituacaoDesconhecida() throws Exception {
+        String rota = "/consultas/indicadores/realizadas";
+        mvc.perform(get(rota)).andExpect(status().isBadRequest());
+        for (String parametro : new String[]{"dataInicial", "dataFinal"}) {
+            mvc.perform(get(rota).param(parametro, "2026-12-01")).andExpect(status().isBadRequest());
+            for (String invalida : new String[]{"", "2026-02-30", "01/12/2026", "abc"}) {
+                String outro = parametro.equals("dataInicial") ? "dataFinal" : "dataInicial";
+                mvc.perform(get(rota).param(parametro, invalida).param(outro, "2026-12-01"))
+                        .andExpect(status().isBadRequest()).andExpect(jsonPath("$.mensagem").isNotEmpty());
+            }
+        }
+        mvc.perform(get(rota).param("dataInicial", "2026-12-31").param("dataFinal", "2026-12-01"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.mensagem").isNotEmpty());
+        for (String invalida : new String[]{"", "DESCONHECIDA"}) {
+            mvc.perform(get("/consultas/indicadores/por-modalidade").param("situacao", invalida))
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.mensagem").isNotEmpty());
+        }
+    }
+
     private String cadastrarMedico(ProfissionalSaudeService profissionais) {
         ProfissionalSaudeRequest entrada = new ProfissionalSaudeRequest();
         entrada.setTipo("especialista");

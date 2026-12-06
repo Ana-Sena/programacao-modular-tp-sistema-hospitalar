@@ -9,6 +9,17 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class ConsultaColecoesTest {
     @Test
+    void contaEAgrupaUsandoComportamentosRecebidosSemModificarOrigem() {
+        var origem = new ArrayList<>(List.of("Ana", "Alexia", "Evelyn", "Ana"));
+        Predicate<String> nomeComA = nome -> nome.startsWith("A");
+        java.util.function.Function<String, Integer> tamanho = String::length;
+        assertEquals(3, ConsultaColecoes.contar(origem, nomeComA));
+        assertEquals(java.util.Map.of(3, 2L, 6, 1L),
+                ConsultaColecoes.contarPorGrupo(origem, nomeComA, tamanho));
+        assertEquals(List.of("Ana", "Alexia", "Evelyn", "Ana"), origem);
+    }
+
+    @Test
     void combinaPredicadosEOrdenaSemModificarColecaoOriginal() {
         var origem = new ArrayList<>(List.of(4, 1, 3, 2));
         Predicate<Integer> positivo = numero -> numero > 0;

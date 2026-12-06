@@ -109,3 +109,53 @@ mvn -o -Dtest=ConsultaColecoesTest,FiltrosAtendimentoTest,ConsultaApiTest,Confli
 ```
 
 Os testes de API usam MockMvc isolado, sem servidor, banco ou contexto Spring completo.
+
+## Sprint 3 — indicadores de atendimentos (etapa 3)
+
+`GET /consultas/indicadores/realizadas?dataInicial=2026-12-01&dataFinal=2026-12-31`
+conta somente ROTINA e ESPECIALIZADA em situação CONCLUIDA, incluindo ambas as
+datas. As duas datas são obrigatórias, em formato ISO AAAA-MM-DD; datas inexistentes,
+ausentes ou período invertido retornam HTTP 400 pelo tratamento existente.
+Um período de um único dia é válido. Sem resultados, retorna HTTP 200 com zero:
+
+```json
+{"dataInicial":"2026-12-01","dataFinal":"2026-12-31","quantidade":0}
+```
+
+Limitação: não existe data efetiva de realização nas consultas. O indicador usa
+`data`, a data registrada da consulta, e não a data da mudança para CONCLUIDA nem
+`dataHoraFim` (fim do intervalo agendado). Emergências não entram nessa contagem.
+
+`GET /consultas/indicadores/por-modalidade` conta todos os registros do mapa atual,
+inclusive cancelados e não comparecimentos. Todas as modalidades aparecem, mesmo
+sem registros. Exemplo verificado com MockMvc, com uma rotina concluída e uma
+emergência aguardando avaliação:
+
+```json
+[
+  {"modalidade":"ROTINA","quantidade":1},
+  {"modalidade":"ESPECIALIZADA","quantidade":0},
+  {"modalidade":"EMERGENCIA","quantidade":1}
+]
+```
+
+O filtro opcional `?situacao=CONCLUIDA` reutiliza os enums e a validação dos filtros
+existentes. No exemplo acima, passa a contar zero emergências. Situação desconhecida
+ou vazia retorna HTTP 400. Situação válida sem resultados retorna todas as modalidades
+com zero. Não há filtro de período neste segundo indicador.
+
+`ConsultaColecoes.contar` recebe um `Predicate` e `contarPorGrupo` recebe `Predicate`
+e `Function`: o primeiro seleciona os registros e a função determina a chave de
+agrupamento. O serviço utiliza essas operações de fato; são genéricas, independentes
+de Spring e não alteram a coleção original. As contagens usam `long`.
+
+Os indicadores abrangem apenas o armazenamento de `ConsultaService`. Cirurgias
+continuam separadas e não são incluídas; não há integração ou persistência nova.
+As regras de agendamento, compatibilidade e situações permanecem inalteradas.
+
+Testes relacionados às consultas, sem servidor, banco ou contexto Spring completo:
+
+```sh
+cd MedCare/src/backend
+mvn -o -Dtest=IndicadoresAtendimentoTest,ConsultaColecoesTest,FiltrosAtendimentoTest,ConsultaApiTest,ConflitosAgendamentoTest,AtendimentoTest,SituacoesAtendimentoTest test
+```

@@ -4,6 +4,8 @@ import com.example.TrabalhoSH.dominio.atendimento.*;
 import com.example.TrabalhoSH.api.paciente.PacienteService;
 import com.example.TrabalhoSH.service.ProfissionalSaudeService;
 import com.example.TrabalhoSH.util.ConsultaColecoes;
+import java.time.LocalDate;
+import java.util.function.Function;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.function.Predicate;
@@ -86,6 +88,31 @@ public class ConsultaService {
                 .thenComparing(ConsultaResposta::horario)
                 .thenComparing(ConsultaResposta::id);
         return ConsultaColecoes.filtrarEOrdenar(respostas(), filtro, ordem);
+    }
+
+    public synchronized ConsultasRealizadasResposta contarRealizadas(LocalDate dataInicial, LocalDate dataFinal) {
+        if (dataInicial == null || dataFinal == null || dataFinal.isBefore(dataInicial)) {
+            throw new IllegalArgumentException("Informe data inicial e final, com a final igual ou posterior à inicial.");
+        }
+        // Não há data efetiva de realização: utiliza a data registrada da consulta, incluindo os limites.
+        Predicate<ConsultaResposta> realizadas = criterios(null, null, SituacaoConsulta.CONCLUIDA.name())
+                .and(atendimento -> atendimento.modalidade() == ModalidadeConsulta.ROTINA
+                        || atendimento.modalidade() == ModalidadeConsulta.ESPECIALIZADA)
+                .and(atendimento -> !atendimento.data().isBefore(dataInicial)
+                        && !atendimento.data().isAfter(dataFinal));
+        return new ConsultasRealizadasResposta(dataInicial, dataFinal,
+                ConsultaColecoes.contar(respostas(), realizadas));
+    }
+
+    public synchronized List<QuantidadeModalidadeResposta> contarPorModalidade(String situacao) {
+        // Sem situação, o predicado aceita todas, inclusive canceladas e não comparecimentos.
+        Predicate<ConsultaResposta> filtro = criterios(null, null, situacao);
+        Function<ConsultaResposta, ModalidadeConsulta> agrupamento = ConsultaResposta::modalidade;
+        Map<ModalidadeConsulta, Long> quantidades = ConsultaColecoes.contarPorGrupo(respostas(), filtro, agrupamento);
+        // Percorrer o enum garante a presença das modalidades sem registros, com zero.
+        return Arrays.stream(ModalidadeConsulta.values())
+                .map(modalidade -> new QuantidadeModalidadeResposta(modalidade,
+                        quantidades.getOrDefault(modalidade, 0L))).toList();
     }
 
     private List<ConsultaResposta> respostas() {
