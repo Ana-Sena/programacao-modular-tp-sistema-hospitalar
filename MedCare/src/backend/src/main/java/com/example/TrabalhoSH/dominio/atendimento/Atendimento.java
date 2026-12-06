@@ -63,7 +63,8 @@ public abstract class Atendimento {
      */
     public abstract void validarCondicoes(String especialidadeProfissional);
 
-    private static void validarIdentificador(String valor, String campo) {
+    /** Reutiliza a mesma validação de IDs nos cadastros e nos filtros, sem consultar existência. */
+    public static void validarIdentificador(String valor, String campo) {
         exigirTexto(valor, campo);
         BigDecimal numero;
         try {

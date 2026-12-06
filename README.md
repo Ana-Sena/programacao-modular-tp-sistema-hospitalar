@@ -55,3 +55,57 @@ Testes unitários desta etapa, sem servidor, banco ou contexto Spring:
 cd MedCare/src/backend
 mvn -o -Dtest=ConflitosAgendamentoTest,AtendimentoTest,SituacoesAtendimentoTest test
 ```
+
+## Sprint 3 — filtros e ordenação de emergências (etapa 2)
+
+`GET /consultas` aceita os parâmetros opcionais `pacienteId`,
+`medicoResponsavelId` e `situacao`. Os filtros são combinados com `Predicate.and`:
+quando mais de um é informado, todos precisam corresponder. Sem parâmetros,
+a listagem mantém os registros e a ordem de inserção anteriores.
+
+Exemplos (substitua os IDs pelos valores dos cadastros):
+
+```text
+GET /consultas?pacienteId=p1
+GET /consultas?medicoResponsavelId=m1
+GET /consultas?pacienteId=p1&medicoResponsavelId=m1&situacao=AGENDADA
+GET /consultas/emergencias
+GET /consultas/emergencias?pacienteId=p1&situacao=AGUARDANDO_AVALIACAO
+```
+
+`GET /consultas/emergencias` aceita os mesmos filtros, inclui somente emergências
+e ordena explicitamente por CRITICA, ALTA, MODERADA, BAIXA (sem `ordinal()`).
+O desempate usa `data` e `horario` de entrada registrados, do mais antigo ao mais
+recente, e depois o ID em ordem lexicográfica. Sem filtro de situação, inclui
+todas as situações de emergência, inclusive concluídas.
+
+As situações aceitas são os nomes exatos dos enums existentes: AGENDADA,
+CONFIRMADA, EM_ATENDIMENTO, CONCLUIDA, CANCELADA, NAO_COMPARECEU e
+AGUARDANDO_AVALIACAO. Uma situação conhecida sem registros correspondentes
+retorna `[]`, inclusive AGENDADA na rota de emergências. IDs textuais são aceitos;
+IDs numéricos devem ser positivos, seguindo a validação já usada no domínio.
+Parâmetro informado vazio ou situação desconhecida retorna HTTP 400 pelo
+`ConsultaErros` existente. Não se consulta a existência de paciente ou profissional
+para buscar: um ID válido sem registros retorna HTTP 200 com `[]`.
+
+Ana e Alexia podem usar `ConsultaColecoes.filtrarEOrdenar(colecao, predicado,
+comparador)`, em `util`, com os tipos dos próprios módulos. A operação genérica
+não depende de controller, Spring ou armazenamento; produz uma nova lista não
+modificável, sem reorganizar ou remover elementos da coleção original. Não faz
+cópia profunda dos elementos. No serviço de consultas, os elementos são DTOs de
+resposta imutáveis. Um comparador neutro `(a, b) -> 0` preserva a ordem original;
+comparadores encadeados com `thenComparing` definem os desempates.
+
+Essas rotas consultam exclusivamente o mapa existente de `ConsultaService`:
+rotina, especializada e emergência. Cirurgias não compartilham esse armazenamento
+e não estão incluídas; sua integração permanece pendente. As regras de conflitos,
+compatibilidade, `dataHoraFim` e transições de situação não foram alteradas.
+
+Verificação desta etapa, incluindo os testes relacionados da etapa anterior:
+
+```sh
+cd MedCare/src/backend
+mvn -o -Dtest=ConsultaColecoesTest,FiltrosAtendimentoTest,ConsultaApiTest,ConflitosAgendamentoTest,AtendimentoTest,SituacoesAtendimentoTest test
+```
+
+Os testes de API usam MockMvc isolado, sem servidor, banco ou contexto Spring completo.

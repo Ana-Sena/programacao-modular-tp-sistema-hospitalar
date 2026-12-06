@@ -184,6 +184,53 @@ class ConsultaApiTest {
         assertEquals("CONCLUIDA", service.buscar(id).situacao());
     }
 
+    @Test
+    void filtraListagemPelosParametrosDaApi() throws Exception {
+        String rotina = cadastrar(ROTINA);
+        String emergencia = cadastrar(EMERGENCIA);
+        mvc.perform(get("/consultas").param("pacienteId", pacienteId)
+                .param("medicoResponsavelId", medicoId).param("situacao", "AGENDADA"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value(rotina));
+        for (String parametro : new String[]{"pacienteId", "medicoResponsavelId"}) {
+            mvc.perform(get("/consultas").param(parametro, "inexistente"))
+                    .andExpect(status().isOk()).andExpect(content().json("[]"));
+        }
+        mvc.perform(get("/consultas/emergencias").param("pacienteId", pacienteId)
+                .param("medicoResponsavelId", medicoId).param("situacao", "AGUARDANDO_AVALIACAO"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value(emergencia));
+        mvc.perform(get("/consultas/emergencias").param("situacao", "AGENDADA"))
+                .andExpect(status().isOk()).andExpect(content().json("[]"));
+    }
+
+    @Test
+    void emergenciasNaApiSaoOrdenadasESemConsultasComuns() throws Exception {
+        cadastrar(ROTINA);
+        cadastrar(EMERGENCIA.replace("CRITICA", "BAIXA"));
+        String critica = cadastrar(EMERGENCIA);
+        mvc.perform(get("/consultas/emergencias"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].id").value(critica))
+                .andExpect(jsonPath("$[1].prioridade").value("BAIXA"));
+    }
+
+    @Test
+    void parametrosInvalidosRetornam400NasDuasRotas() throws Exception {
+        for (String rota : new String[]{"/consultas", "/consultas/emergencias"}) {
+            for (String parametro : new String[]{"pacienteId", "medicoResponsavelId"}) {
+                for (String valor : new String[]{"0", "-1", ""}) {
+                    mvc.perform(get(rota).param(parametro, valor))
+                            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.mensagem").isNotEmpty());
+                }
+            }
+            for (String situacao : new String[]{"DESCONHECIDA", ""}) {
+                mvc.perform(get(rota).param("situacao", situacao))
+                        .andExpect(status().isBadRequest()).andExpect(jsonPath("$.mensagem").isNotEmpty());
+            }
+        }
+    }
+
     private String cadastrarMedico(ProfissionalSaudeService profissionais) {
         ProfissionalSaudeRequest entrada = new ProfissionalSaudeRequest();
         entrada.setTipo("especialista");

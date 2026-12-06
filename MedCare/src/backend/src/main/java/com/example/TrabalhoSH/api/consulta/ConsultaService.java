@@ -3,6 +3,10 @@ package com.example.TrabalhoSH.api.consulta;
 import com.example.TrabalhoSH.dominio.atendimento.*;
 import com.example.TrabalhoSH.api.paciente.PacienteService;
 import com.example.TrabalhoSH.service.ProfissionalSaudeService;
+import com.example.TrabalhoSH.util.ConsultaColecoes;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.function.Predicate;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -61,8 +65,65 @@ public class ConsultaService {
     }
 
     public synchronized List<ConsultaResposta> listar() {
+        return listar(null, null, null);
+    }
+
+    public synchronized List<ConsultaResposta> listar(String pacienteId, String medicoResponsavelId,
+            String situacao) {
+        // Comparador neutro: a ordenação estável mantém a ordem de inserção da listagem original.
+        return ConsultaColecoes.filtrarEOrdenar(respostas(),
+                criterios(pacienteId, medicoResponsavelId, situacao), (a, b) -> 0);
+    }
+
+    public synchronized List<ConsultaResposta> listarEmergencias(String pacienteId,
+            String medicoResponsavelId, String situacao) {
+        Predicate<ConsultaResposta> filtro = criterios(pacienteId, medicoResponsavelId, situacao)
+                .and(atendimento -> atendimento.modalidade() == ModalidadeConsulta.EMERGENCIA);
+        // Usa a entrada registrada (data + horario), não o instante em que a consulta é feita.
+        Comparator<ConsultaResposta> ordem = Comparator
+                .comparingInt((ConsultaResposta atendimento) -> ordemPrioridade(atendimento.prioridade()))
+                .thenComparing(ConsultaResposta::data)
+                .thenComparing(ConsultaResposta::horario)
+                .thenComparing(ConsultaResposta::id);
+        return ConsultaColecoes.filtrarEOrdenar(respostas(), filtro, ordem);
+    }
+
+    private List<ConsultaResposta> respostas() {
         return registros.entrySet().stream()
                 .map(registro -> ConsultaResposta.de(registro.getKey(), registro.getValue())).toList();
+    }
+
+    private static Predicate<ConsultaResposta> criterios(String pacienteId,
+            String medicoResponsavelId, String situacao) {
+        Predicate<ConsultaResposta> filtro = atendimento -> true;
+        // Cada and exige que TODOS os parâmetros informados sejam satisfeitos.
+        if (pacienteId != null) {
+            Atendimento.validarIdentificador(pacienteId, "Identificador do paciente");
+            filtro = filtro.and(atendimento -> pacienteId.equals(atendimento.pacienteId()));
+        }
+        if (medicoResponsavelId != null) {
+            Atendimento.validarIdentificador(medicoResponsavelId, "Identificador do médico responsável");
+            filtro = filtro.and(atendimento -> medicoResponsavelId.equals(atendimento.medicoResponsavelId()));
+        }
+        if (situacao != null) {
+            boolean conhecida = Arrays.stream(SituacaoConsulta.values()).anyMatch(valor -> valor.name().equals(situacao))
+                    || Arrays.stream(SituacaoEmergencia.values()).anyMatch(valor -> valor.name().equals(situacao));
+            if (!conhecida) {
+                throw new IllegalArgumentException("Situação desconhecida: " + situacao + ".");
+            }
+            filtro = filtro.and(atendimento -> situacao.equals(atendimento.situacao()));
+        }
+        return filtro;
+    }
+
+    private static int ordemPrioridade(PrioridadeEmergencia prioridade) {
+        // Ordem clínica explícita, independente da posição das constantes no enum.
+        return switch (prioridade) {
+            case CRITICA -> 0;
+            case ALTA -> 1;
+            case MODERADA -> 2;
+            case BAIXA -> 3;
+        };
     }
 
     public synchronized ConsultaResposta buscar(String id) {

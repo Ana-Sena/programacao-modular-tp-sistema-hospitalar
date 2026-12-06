@@ -25,8 +25,19 @@ public class ConsultaController {
     }
 
     @GetMapping
-    public List<ConsultaResposta> listar() {
-        return service.listar();
+    public List<ConsultaResposta> listar(
+            @RequestParam(required = false) String pacienteId,
+            @RequestParam(required = false) String medicoResponsavelId,
+            @RequestParam(required = false) String situacao) {
+        return service.listar(pacienteId, medicoResponsavelId, situacao);
+    }
+
+    @GetMapping("/emergencias")
+    public List<ConsultaResposta> listarEmergencias(
+            @RequestParam(required = false) String pacienteId,
+            @RequestParam(required = false) String medicoResponsavelId,
+            @RequestParam(required = false) String situacao) {
+        return service.listarEmergencias(pacienteId, medicoResponsavelId, situacao);
     }
 
     @GetMapping("/{id}")
