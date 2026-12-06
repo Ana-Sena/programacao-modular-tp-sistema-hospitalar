@@ -2,6 +2,8 @@
 
 Sistema de informação hospitalar desenvolvido como trabalho prático da disciplina de Programação Modular. O MedCare reúne o cadastro de pacientes, profissionais, consultas, internações e quartos em uma interface web conectada a uma API REST.
 
+![Tela de quartos do MedCare, com indicadores de disponibilidade e ocupação](MedCare/docs/medcare-quartos.png)
+
 ## Funcionalidades
 
 - Cadastro e consulta de pacientes, com validação de CPF e endereço.
