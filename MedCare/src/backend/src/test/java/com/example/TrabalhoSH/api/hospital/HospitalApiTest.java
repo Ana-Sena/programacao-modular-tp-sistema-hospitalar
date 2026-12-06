@@ -2,6 +2,7 @@ package com.example.TrabalhoSH.api.hospital;
 
 import com.example.TrabalhoSH.api.internacao.InternacaoController;
 import com.example.TrabalhoSH.api.internacao.InternacaoService;
+import com.example.TrabalhoSH.api.internacao.CadastroInternacao;
 import com.example.TrabalhoSH.api.paciente.PacienteController;
 import com.example.TrabalhoSH.api.paciente.PacienteService;
 import com.example.TrabalhoSH.api.quarto.QuartoController;
