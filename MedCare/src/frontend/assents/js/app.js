@@ -1,4 +1,4 @@
-// A única interação da sprint é a navegação entre telas estáticas.
+// Navegação compartilhada entre telas; a integração de consultas fica em consultas.js.
 (function () {
   'use strict';
 

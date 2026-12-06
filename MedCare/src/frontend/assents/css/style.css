@@ -557,3 +557,12 @@ input:disabled,select:disabled,textarea:disabled {
 .form-preview-body {
   padding:0 24px 24px;
 }
+
+/* Integração restrita ao módulo de consultas; mantém os componentes visuais existentes. */
+#consultas .c-panel { margin-top:22px; }
+#consultas .toolbar { flex-wrap:wrap; align-items:end; }
+#consultas .toolbar .field { flex:1 1 180px; }
+#consultas .c-erro { color:#a12929; }
+#consultas td { white-space:pre-line; overflow-wrap:anywhere; max-width:300px; }
+#consultas .row-action { margin-bottom:6px; }
+#consultas #c-lista-status { padding:0 24px; }
