@@ -10,6 +10,12 @@ public class Quarto {
     private int ocupacaoAtual;
 
     public Quarto(String id, String numero, int andar, TipoQuarto tipo, int capacidadeMaxima) {
+        this(id, numero, andar, tipo, capacidadeMaxima, 0);
+    }
+
+    /** Cria o retrato do quarto com a ocupaÃ§Ã£o calculada a partir das internaÃ§Ãµes persistidas. */
+    public Quarto(String id, String numero, int andar, TipoQuarto tipo,
+                  int capacidadeMaxima, int ocupacaoAtual) {
         if (id == null || id.isBlank() || numero == null || numero.isBlank()) {
             throw new IllegalArgumentException("Identificador e número do quarto são obrigatórios.");
         }
@@ -17,11 +23,15 @@ public class Quarto {
             throw new IllegalArgumentException("Tipo do quarto é obrigatório.");
         }
         tipo.validarCapacidade(capacidadeMaxima);
+        if (ocupacaoAtual < 0 || ocupacaoAtual > capacidadeMaxima) {
+            throw new IllegalArgumentException("OcupaÃ§Ã£o deve estar entre zero e a capacidade mÃ¡xima.");
+        }
         this.id = id.strip();
         this.numero = numero.strip();
         this.andar = andar;
         this.tipo = tipo;
         this.capacidadeMaxima = capacidadeMaxima;
+        this.ocupacaoAtual = ocupacaoAtual;
     }
 
     public boolean possuiVaga() {

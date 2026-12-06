@@ -16,19 +16,33 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:medcare-test;DB_CLOSE_DELAY=-1")
 class ConcorrenciaInternacaoTest {
     private String medicoId;
 
+    @Autowired private JdbcTemplate jdbc;
+    @Autowired private PacienteService pacientes;
+    @Autowired private QuartoService quartos;
+    @Autowired private ProfissionalSaudeService profissionais;
+    @Autowired private InternacaoService internacoes;
+
+    @BeforeEach
+    void limpar() {
+        jdbc.update("DELETE FROM internacoes");
+        jdbc.update("DELETE FROM quartos");
+        jdbc.update("DELETE FROM pacientes");
+    }
+
     @Test
     void apenasUmaRequisicaoConsegueOcuparAUltimaVaga() throws Exception {
-        PacienteService pacientes = new PacienteService();
-        QuartoService quartos = new QuartoService();
-        ProfissionalSaudeService profissionais = new ProfissionalSaudeService();
         medicoId = cadastrarMedico(profissionais);
-        InternacaoService internacoes = new InternacaoService(pacientes, quartos, profissionais);
         String p1 = pacientes.cadastrar(paciente("52998224725")).id();
         String p2 = pacientes.cadastrar(paciente("11144477735")).id();
         String quarto = quartos.cadastrar(new CadastroQuarto("101", 1, TipoQuarto.UTI, 1)).id();
@@ -47,11 +61,7 @@ class ConcorrenciaInternacaoTest {
 
     @Test
     void pacienteNaoConsegueDuasEntradasSimultaneasEmQuartosDiferentes() throws Exception {
-        PacienteService pacientes = new PacienteService();
-        QuartoService quartos = new QuartoService();
-        ProfissionalSaudeService profissionais = new ProfissionalSaudeService();
         medicoId = cadastrarMedico(profissionais);
-        InternacaoService internacoes = new InternacaoService(pacientes, quartos, profissionais);
         String paciente = pacientes.cadastrar(paciente("52998224725")).id();
         String q1 = quartos.cadastrar(new CadastroQuarto("101", 1, TipoQuarto.UTI, 1)).id();
         String q2 = quartos.cadastrar(new CadastroQuarto("102", 1, TipoQuarto.UTI, 1)).id();

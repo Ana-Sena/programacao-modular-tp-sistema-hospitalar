@@ -6,6 +6,7 @@ import com.example.TrabalhoSH.api.paciente.PacienteController;
 import com.example.TrabalhoSH.api.paciente.PacienteService;
 import com.example.TrabalhoSH.api.quarto.QuartoController;
 import com.example.TrabalhoSH.api.quarto.QuartoService;
+import com.example.TrabalhoSH.dominio.internacao.QuartoSemVagasException;
 import com.example.TrabalhoSH.service.ProfissionalSaudeService;
 import com.example.TrabalhoSH.controller.ProfissionalSaudeRequest;
 import java.time.LocalDate;
@@ -14,12 +15,16 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 /** Controllers e serviços reais; valida o contrato HTTP sem iniciar servidor. */
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:medcare-test;DB_CLOSE_DELAY=-1")
 class HospitalApiTest {
 
     private static final String PACIENTE = """
@@ -33,18 +38,19 @@ class HospitalApiTest {
             """;
 
     private MockMvc mvc;
-    private PacienteService pacientes;
-    private QuartoService quartos;
-    private InternacaoService internacoes;
+    @Autowired private JdbcTemplate jdbc;
+    @Autowired private PacienteService pacientes;
+    @Autowired private QuartoService quartos;
+    @Autowired private InternacaoService internacoes;
+    @Autowired private ProfissionalSaudeService profissionais;
     private String medicoId;
 
     @BeforeEach
     void preparar() {
-        pacientes = new PacienteService();
-        quartos = new QuartoService();
-        ProfissionalSaudeService profissionais = new ProfissionalSaudeService();
+        jdbc.update("DELETE FROM internacoes");
+        jdbc.update("DELETE FROM quartos");
+        jdbc.update("DELETE FROM pacientes");
         medicoId = cadastrarMedico(profissionais);
-        internacoes = new InternacaoService(pacientes, quartos, profissionais);
         mvc = MockMvcBuilders.standaloneSetup(new PacienteController(pacientes),
                 new QuartoController(quartos), new InternacaoController(internacoes))
                 .setControllerAdvice(new HospitalErros()).build();
@@ -156,6 +162,8 @@ class HospitalApiTest {
         cadastrar("internacoes", entrada(pacienteId, quartoId));
         rejeitarCadastro("internacoes", entrada(pacienteId, outroQuarto), 409);
         rejeitarCadastro("internacoes", entrada(outroPaciente, quartoId), 409);
+        assertThrows(QuartoSemVagasException.class, () -> internacoes.cadastrar(
+                new CadastroInternacao(outroPaciente, medicoId, quartoId, LocalDate.now(), null, null)));
         assertEquals(0, quartos.buscar(outroQuarto).ocupacaoAtual());
         assertEquals(1, quartos.buscar(quartoId).ocupacaoAtual());
         assertEquals(1, internacoes.listar().size());
@@ -174,6 +182,28 @@ class HospitalApiTest {
         situacao(primeira, "{\"situacao\":\"ALTA\",\"dataEfetivaAlta\":\"" + LocalDate.now() + "\"}", 200);
         assertEquals(1, quartos.buscar(quarto).ocupacaoAtual());
         assertEquals("DISPONIVEL", quartos.buscar(quarto).situacao().name());
+    }
+
+    @Test
+    void consultaQuartosDisponiveisOcupadosEIndicadores() throws Exception {
+        String pacienteId = cadastrar("pacientes", PACIENTE);
+        String quartoId = cadastrar("quartos", QUARTO);
+        mvc.perform(get("/quartos/disponiveis")).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(quartoId));
+        mvc.perform(get("/quartos/ocupados")).andExpect(status().isOk()).andExpect(content().json("[]"));
+        mvc.perform(get("/quartos/indicadores")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(1)).andExpect(jsonPath("$.disponiveis").value(1))
+                .andExpect(jsonPath("$.ocupados").value(0)).andExpect(jsonPath("$.vagasDisponiveis").value(1));
+        String internacao = cadastrar("internacoes", entrada(pacienteId, quartoId));
+        mvc.perform(get("/quartos/disponiveis")).andExpect(status().isOk()).andExpect(content().json("[]"));
+        mvc.perform(get("/quartos/ocupados")).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(quartoId));
+        mvc.perform(get("/quartos/indicadores")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.disponiveis").value(0)).andExpect(jsonPath("$.ocupados").value(1))
+                .andExpect(jsonPath("$.vagasDisponiveis").value(0));
+        situacao(internacao, "{\"situacao\":\"ALTA\",\"dataEfetivaAlta\":\"" + LocalDate.now() + "\"}", 200);
+        mvc.perform(get("/quartos/disponiveis")).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(quartoId));
     }
 
     @Test
