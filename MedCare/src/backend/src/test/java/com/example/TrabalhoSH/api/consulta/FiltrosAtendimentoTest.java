@@ -25,6 +25,7 @@ class FiltrosAtendimentoTest {
     void preparar() {
 
         banco = new EmbeddedDatabaseBuilder()
+                .generateUniqueName(true)
                 .setType(EmbeddedDatabaseType.H2)
                 .addScript("schema.sql")
                 .build();
@@ -34,8 +35,11 @@ class FiltrosAtendimentoTest {
 
         var profissionais = new ProfissionalSaudeService();
 
-        // Mantenha aqui o restante do preparar()
-        // que já existia no seu teste.
+        p1 = paciente(pacientes, "52998224725");
+        p2 = paciente(pacientes, "11144477735");
+        m1 = medico(profissionais, "CRM 1");
+        m2 = medico(profissionais, "CRM 2");
+        service = new ConsultaService(pacientes, profissionais);
     }
 
     @Test
@@ -97,7 +101,9 @@ class FiltrosAtendimentoTest {
 
     @AfterEach
     void encerrar() {
-        banco.shutdown();
+        if (banco != null) {
+            banco.shutdown();
+        }
     }
 
     private ConsultaResposta emergencia(String prioridade, int dia, int hora, String paciente, String medico) {

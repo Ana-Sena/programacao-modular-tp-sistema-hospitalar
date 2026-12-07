@@ -3,6 +3,18 @@ package com.example.TrabalhoSH.service;
 
 import com.example.TrabalhoSH.dominio.cirurgia.SalaCirurgica;
 import com.example.TrabalhoSH.model.ProcedimentoCirurgico;
+import com.example.TrabalhoSH.model.Cirurgiao;
+import com.example.TrabalhoSH.api.consulta.ConsultaService;
+import com.example.TrabalhoSH.api.paciente.CadastroPaciente;
+import com.example.TrabalhoSH.api.paciente.PacienteService;
+import com.example.TrabalhoSH.controller.ProfissionalSaudeRequest;
+import com.example.TrabalhoSH.dominio.paciente.Endereco;
+import org.junit.jupiter.api.AfterEach;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.embedded.EmbeddedDatabase;
+import org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseBuilder;
+import org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseType;
+import java.time.LocalDate;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -15,12 +27,23 @@ import static org.junit.jupiter.api.Assertions.*;
 class ProcedimentoCirurgicoServiceTest {
 
     private ProcedimentoCirurgicoService service;
+    private EmbeddedDatabase banco;
+    private PacienteService pacientes;
+    private ProfissionalSaudeService profissionais;
     private SalaCirurgica sala1;
     private SalaCirurgica sala2;
 
     @BeforeEach
     void configurar() {
-        service = new ProcedimentoCirurgicoService();
+        banco = new EmbeddedDatabaseBuilder()
+                .generateUniqueName(true)
+                .setType(EmbeddedDatabaseType.H2)
+                .addScript("schema.sql")
+                .build();
+        pacientes = new PacienteService(new JdbcTemplate(banco));
+        profissionais = new ProfissionalSaudeService();
+        var consultas = new ConsultaService(pacientes, profissionais);
+        service = new ProcedimentoCirurgicoService(consultas, pacientes, profissionais);
 
         sala1 = new SalaCirurgica("1", "101", 1);
         sala2 = new SalaCirurgica("2", "102", 1);
@@ -29,17 +52,38 @@ class ProcedimentoCirurgicoServiceTest {
         service.cadastrarSala(sala2);
     }
 
+    @AfterEach
+    void encerrar() {
+        if (banco != null) {
+            banco.shutdown();
+        }
+    }
+
     private ProcedimentoCirurgico criarProcedimento(
             int id,
             SalaCirurgica sala,
             LocalDateTime inicio,
             LocalDateTime fim) {
 
+        // Recursos distintos isolam a regra de reserva da sala em cada procedimento.
+        String cpf = id == 1 ? "52998224725" : "11144477735";
+        var paciente = pacientes.cadastrar(new CadastroPaciente("Paciente " + id, cpf,
+                LocalDate.of(2000, 1, 1), "31999999999", "paciente@exemplo.com",
+                new Endereco("Rua A", "10", null, "Centro", "Belo Horizonte", "MG", "30100000")));
+        var entrada = new ProfissionalSaudeRequest();
+        entrada.setTipo("cirurgiao");
+        entrada.setNome("Cirurgião " + id);
+        entrada.setRegistroProfissional("CRM " + id);
+        entrada.setEspecialidade("Geral");
+        entrada.setTelefone("31999999999");
+        entrada.setEmail("cirurgiao@exemplo.com");
+        var cirurgiao = (Cirurgiao) profissionais.cadastrar(entrada);
+
         ProcedimentoCirurgico procedimento =
                 new ProcedimentoCirurgico(
                         id,
-                        null,
-                        null,
+                        pacientes.obter(paciente.id()),
+                        cirurgiao,
                         "Cirurgia de teste",
                         "Geral",
                         null,
