@@ -12,9 +12,26 @@ public class ConsultaEspecializada extends Consulta {
 
     public ConsultaEspecializada(LocalDate data, LocalTime horario, String pacienteId,
                             String medicoResponsavelId, String especialidade, String observacoes, LocalDateTime dataHoraFim) {
-        super(data, horario, pacienteId, medicoResponsavelId, dataHoraFim);
+        this(data, horario, pacienteId, medicoResponsavelId, especialidade, observacoes, dataHoraFim, SituacaoConsulta.AGENDADA);
+    }
+
+    private ConsultaEspecializada(LocalDate data, LocalTime horario, String pacienteId,
+            String medicoResponsavelId, String especialidade, String observacoes,
+            LocalDateTime dataHoraFim, SituacaoConsulta situacao) {
+        super(data, horario, pacienteId, medicoResponsavelId, dataHoraFim, situacao);
         this.especialidade = especialidade;
         this.observacoes = observacoes;
+    }
+
+    /** Apenas reconstitui dados salvos; não revalida a especialidade atual do profissional. */
+    public static ConsultaEspecializada reconstituir(LocalDate data, LocalTime horario, String pacienteId,
+            String medicoResponsavelId, String especialidade, String observacoes,
+            LocalDateTime dataHoraFim, SituacaoConsulta situacao) {
+        var consulta = new ConsultaEspecializada(data, horario, pacienteId, medicoResponsavelId,
+                especialidade, observacoes, dataHoraFim, situacao);
+        consulta.validarEstrutura();
+        ValidadorAgendamento.validarIntervalo(consulta.getDataHoraInicio(), dataHoraFim);
+        return consulta;
     }
 
     public String getEspecialidade() {

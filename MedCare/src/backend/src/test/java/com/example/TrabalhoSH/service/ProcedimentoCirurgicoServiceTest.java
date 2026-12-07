@@ -43,7 +43,7 @@ class ProcedimentoCirurgicoServiceTest {
         var jdbc = new JdbcTemplate(banco);
         pacientes = new PacienteService(jdbc);
         profissionais = new ProfissionalSaudeService(jdbc);
-        var consultas = new ConsultaService(pacientes, profissionais);
+        var consultas = new ConsultaService(pacientes, profissionais, jdbc);
         service = new ProcedimentoCirurgicoService(consultas, pacientes, profissionais, jdbc);
 
         sala1 = new SalaCirurgica("1", "101", 1);
@@ -185,7 +185,7 @@ class ProcedimentoCirurgicoServiceTest {
 
         service.reservarSala(primeiro);
 
-        primeiro.cancelarProcedimento();
+        service.cancelarProcedimento(primeiro.getId());
 
         ProcedimentoCirurgico segundo =
                 criarProcedimento(2, sala1, inicio, fim);

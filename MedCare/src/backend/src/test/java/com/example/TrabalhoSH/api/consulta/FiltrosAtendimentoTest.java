@@ -39,7 +39,7 @@ class FiltrosAtendimentoTest {
         p2 = paciente(pacientes, "11144477735");
         m1 = medico(profissionais, "CRM 1");
         m2 = medico(profissionais, "CRM 2");
-        service = new ConsultaService(pacientes, profissionais);
+        service = new ConsultaService(pacientes, profissionais, jdbc);
     }
 
     @Test

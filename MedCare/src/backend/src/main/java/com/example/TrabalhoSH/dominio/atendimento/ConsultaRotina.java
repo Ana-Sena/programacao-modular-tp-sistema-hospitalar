@@ -12,9 +12,26 @@ public class ConsultaRotina extends Consulta {
 
     public ConsultaRotina(LocalDate data, LocalTime horario, String pacienteId,
                             String medicoResponsavelId, String motivo, String observacoes, LocalDateTime dataHoraFim) {
-        super(data, horario, pacienteId, medicoResponsavelId, dataHoraFim);
+        this(data, horario, pacienteId, medicoResponsavelId, motivo, observacoes, dataHoraFim, SituacaoConsulta.AGENDADA);
+    }
+
+    private ConsultaRotina(LocalDate data, LocalTime horario, String pacienteId,
+            String medicoResponsavelId, String motivo, String observacoes,
+            LocalDateTime dataHoraFim, SituacaoConsulta situacao) {
+        super(data, horario, pacienteId, medicoResponsavelId, dataHoraFim, situacao);
         this.motivo = motivo;
         this.observacoes = observacoes;
+    }
+
+    /** Reconstrói os dados e a situação salvos, sem executar transições. */
+    public static ConsultaRotina reconstituir(LocalDate data, LocalTime horario, String pacienteId,
+            String medicoResponsavelId, String motivo, String observacoes,
+            LocalDateTime dataHoraFim, SituacaoConsulta situacao) {
+        var consulta = new ConsultaRotina(data, horario, pacienteId, medicoResponsavelId,
+                motivo, observacoes, dataHoraFim, situacao);
+        consulta.validarEstrutura();
+        ValidadorAgendamento.validarIntervalo(consulta.getDataHoraInicio(), dataHoraFim);
+        return consulta;
     }
 
     public String getMotivo() {

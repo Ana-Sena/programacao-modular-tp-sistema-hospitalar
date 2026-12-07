@@ -11,9 +11,9 @@ import com.example.TrabalhoSH.model.ProfissionalSaude;
 import com.example.TrabalhoSH.dominio.paciente.Paciente;
 
 import java.time.LocalDateTime;
-import java.util.LinkedHashMap;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.util.List;
-import java.util.Map;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -26,8 +26,6 @@ import org.springframework.web.server.ResponseStatusException;
 public class ProcedimentoCirurgicoService {
 
     private final JdbcTemplate jdbc;
-
-    private final Map<Integer, ProcedimentoCirurgico> procedimentos = new LinkedHashMap<>();
 
     private final ConsultaService consultas;
     private final PacienteService pacientes;
@@ -81,13 +79,15 @@ public class ProcedimentoCirurgicoService {
     /**
      * Lista os procedimentos cirúrgicos cadastrados.
      */
+    @Transactional(readOnly = true)
     public synchronized List<ProcedimentoCirurgico> listarProcedimentos() {
-        return List.copyOf(procedimentos.values());
+        return List.copyOf(jdbc.query("SELECT * FROM procedimentos_cirurgicos ORDER BY ordem_cadastro", this::mapear));
     }
 
     /**
      * Reserva uma sala para um procedimento cirúrgico.
      */
+    @Transactional
     public synchronized ProcedimentoCirurgico reservarSala(
             ProcedimentoCirurgico procedimento) {
 
@@ -154,7 +154,8 @@ public class ProcedimentoCirurgicoService {
                 inicio,
                 fim);
 
-        if (procedimentos.containsKey(procedimento.getId())) {
+        if (jdbc.queryForObject("SELECT COUNT(*) FROM procedimentos_cirurgicos WHERE id = ?",
+                Integer.class, procedimento.getId()) > 0) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
                     "Já existe um procedimento com esse identificador.");
@@ -170,9 +171,76 @@ public class ProcedimentoCirurgicoService {
         procedimento.setPaciente(paciente);
         procedimento.setCirurgiao(cirurgiao);
 
-        procedimentos.put(procedimento.getId(), procedimento);
+        try {
+            jdbc.update("""
+                    INSERT INTO procedimentos_cirurgicos (id, paciente_id, cirurgiao_id, sala_id,
+                        descricao, tipo, observacoes_pre, observacoes_pos, inicio_previsto, fim_previsto,
+                        inicio_efetivo, fim_efetivo, situacao)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """, procedimento.getId(), paciente.getId(), cirurgiao.getId(), salaCadastrada.getId(),
+                    procedimento.getDescricao(), procedimento.getTipo(), procedimento.getObservacoesPreOperatorias(),
+                    procedimento.getObservacoesPosOperatorias(), inicio, fim, procedimento.getDataHoraInicio(),
+                    procedimento.getDataHoraFim(), procedimento.getSituacao().name());
+        } catch (DuplicateKeyException erro) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Já existe um procedimento com esse identificador.", erro);
+        }
 
         return procedimento;
+    }
+
+    @Transactional
+    public synchronized ProcedimentoCirurgico iniciarProcedimento(int id) {
+        var procedimento = obterProcedimento(id);
+        procedimento.iniciarProcedimento();
+        salvarSituacao(procedimento);
+        return procedimento;
+    }
+
+    @Transactional
+    public synchronized ProcedimentoCirurgico concluirProcedimento(int id) {
+        var procedimento = obterProcedimento(id);
+        procedimento.concluirProcedimento();
+        salvarSituacao(procedimento);
+        return procedimento;
+    }
+
+    @Transactional
+    public synchronized ProcedimentoCirurgico cancelarProcedimento(int id) {
+        var procedimento = obterProcedimento(id);
+        procedimento.cancelarProcedimento();
+        salvarSituacao(procedimento);
+        return procedimento;
+    }
+
+    private ProcedimentoCirurgico obterProcedimento(int id) {
+        return jdbc.query("SELECT * FROM procedimentos_cirurgicos WHERE id = ?", this::mapear, id)
+                .stream().findFirst().orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                        "Procedimento cirúrgico não encontrado."));
+    }
+
+    private void salvarSituacao(ProcedimentoCirurgico procedimento) {
+        // O domínio já validou a transição; um único UPDATE grava situação e datas efetivas.
+        jdbc.update("""
+                UPDATE procedimentos_cirurgicos SET situacao = ?, inicio_efetivo = ?, fim_efetivo = ? WHERE id = ?
+                """, procedimento.getSituacao().name(), procedimento.getDataHoraInicio(),
+                procedimento.getDataHoraFim(), procedimento.getId());
+    }
+
+    private ProcedimentoCirurgico mapear(ResultSet rs, int linha) throws SQLException {
+        var paciente = pacientes.obter(rs.getString("paciente_id"));
+        var profissional = profissionais.obter(rs.getString("cirurgiao_id"));
+        profissionais.validarHabilitacaoCirurgica(profissional);
+        var sala = jdbc.query("SELECT * FROM salas_cirurgicas WHERE id = ?",
+                (s, indice) -> new SalaCirurgica(s.getString("id"), s.getString("numero"), s.getInt("andar")),
+                rs.getString("sala_id")).stream().findFirst().orElseThrow(() ->
+                        new ResponseStatusException(HttpStatus.NOT_FOUND, "Sala cirúrgica não encontrada."));
+        return ProcedimentoCirurgico.reconstituir(rs.getInt("id"), paciente, (Cirurgiao) profissional,
+                rs.getString("descricao"), rs.getString("tipo"), rs.getString("observacoes_pre"),
+                rs.getString("observacoes_pos"), rs.getObject("inicio_previsto", LocalDateTime.class),
+                rs.getObject("inicio_efetivo", LocalDateTime.class), rs.getObject("fim_efetivo", LocalDateTime.class),
+                sala, rs.getObject("fim_previsto", LocalDateTime.class),
+                SituacaoProcedimento.valueOf(rs.getString("situacao")));
     }
 
     /**
@@ -183,7 +251,7 @@ public class ProcedimentoCirurgicoService {
             LocalDateTime novoInicio,
             LocalDateTime novoFim) {
 
-        return procedimentos.values().stream().anyMatch(existente -> {
+        return listarProcedimentos().stream().anyMatch(existente -> {
 
             if (existente.getSituacao() == SituacaoProcedimento.CANCELADO) {
                 return false;

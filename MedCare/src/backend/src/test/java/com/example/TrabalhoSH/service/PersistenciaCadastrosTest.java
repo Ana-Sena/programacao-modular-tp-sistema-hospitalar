@@ -112,7 +112,7 @@ class PersistenciaCadastrosTest {
             var profissionalService = new ProfissionalSaudeService(jdbcConexao);
             profissionalService.cadastrar(profissional("cirurgiao"));
             var pacientes = new PacienteService(jdbcConexao);
-            var salas = new ProcedimentoCirurgicoService(new ConsultaService(pacientes, profissionalService),
+            var salas = new ProcedimentoCirurgicoService(new ConsultaService(pacientes, profissionalService, jdbcConexao),
                     pacientes, profissionalService, jdbcConexao);
             salas.cadastrarSala(new SalaCirurgica("s1", "101", 1));
             // Simula perda da conexão sem alterar ou apagar o banco de teste.
@@ -133,7 +133,7 @@ class PersistenciaCadastrosTest {
         var jdbcNovo = new JdbcTemplate(banco);
         var pacientes = new PacienteService(jdbcNovo);
         var profissionais = new ProfissionalSaudeService(jdbcNovo);
-        return new ProcedimentoCirurgicoService(new ConsultaService(pacientes, profissionais), pacientes, profissionais, jdbcNovo);
+        return new ProcedimentoCirurgicoService(new ConsultaService(pacientes, profissionais, jdbcNovo), pacientes, profissionais, jdbcNovo);
     }
 
     private ProfissionalSaudeRequest profissional(String tipo) {

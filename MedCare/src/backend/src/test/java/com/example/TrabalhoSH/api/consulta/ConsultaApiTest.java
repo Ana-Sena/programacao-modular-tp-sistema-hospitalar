@@ -56,7 +56,7 @@ class ConsultaApiTest {
         pacienteId = pacientes.cadastrar(new CadastroPaciente("Ana", "52998224725", LocalDate.of(2000, 1, 1),
                 "31999999999", "ana@exemplo.com", new Endereco("Rua A", "10", null,
                 "Centro", "Belo Horizonte", "MG", "30100000"))).id();
-        service = new ConsultaService(pacientes, profissionais);
+        service = new ConsultaService(pacientes, profissionais, jdbc);
         mvc = MockMvcBuilders.standaloneSetup(new ConsultaController(service), new ProfissionalSaudeController(profissionais))
                 .setControllerAdvice(new ConsultaErros(), new HospitalErros()).build();
     }

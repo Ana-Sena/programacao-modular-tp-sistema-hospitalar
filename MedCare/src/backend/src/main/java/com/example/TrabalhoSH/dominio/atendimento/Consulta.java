@@ -9,12 +9,19 @@ public abstract class Consulta extends Atendimento {
 
     private final LocalDateTime dataHoraFim;
 
-    private SituacaoConsulta situacao = SituacaoConsulta.AGENDADA;
+    private SituacaoConsulta situacao;
 
     protected Consulta(LocalDate data, LocalTime horario, String pacienteId,
                        String medicoResponsavelId, LocalDateTime dataHoraFim) {
+        this(data, horario, pacienteId, medicoResponsavelId, dataHoraFim, SituacaoConsulta.AGENDADA);
+    }
+
+    /** Reconstrução do estado persistido, sem simular confirmação, início ou conclusão. */
+    protected Consulta(LocalDate data, LocalTime horario, String pacienteId,
+                       String medicoResponsavelId, LocalDateTime dataHoraFim, SituacaoConsulta situacao) {
         super(data, horario, pacienteId, medicoResponsavelId);
         this.dataHoraFim = dataHoraFim;
+        this.situacao = java.util.Objects.requireNonNull(situacao);
     }
 
     public final LocalDateTime getDataHoraFim() {

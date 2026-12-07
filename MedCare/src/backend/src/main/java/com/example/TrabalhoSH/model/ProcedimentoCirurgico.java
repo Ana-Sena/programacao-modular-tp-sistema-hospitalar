@@ -51,6 +51,18 @@ public class ProcedimentoCirurgico {
         this.situacao = SituacaoProcedimento.AGENDADO;
     }
 
+    /** Recupera o histórico sem executar transições que sobrescreveriam as datas efetivas. */
+    public static ProcedimentoCirurgico reconstituir(int id, Paciente paciente, Cirurgiao cirurgiao,
+            String descricao, String tipo, String observacoesPreOperatorias, String observacoesPosOperatorias,
+            LocalDateTime dataHoraPrevista, LocalDateTime dataHoraInicio, LocalDateTime dataHoraFim,
+            SalaCirurgica sala, LocalDateTime dataHoraFimPrevista, SituacaoProcedimento situacao) {
+        var procedimento = new ProcedimentoCirurgico(id, paciente, cirurgiao, descricao, tipo,
+                observacoesPreOperatorias, observacoesPosOperatorias, dataHoraPrevista,
+                dataHoraInicio, dataHoraFim, sala, dataHoraFimPrevista);
+        procedimento.situacao = java.util.Objects.requireNonNull(situacao);
+        return procedimento;
+    }
+
     public int getId() {
         return id;
     }

@@ -10,33 +10,36 @@ import java.util.function.Function;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.function.Predicate;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.annotation.Transactional;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.LocalTime;
 import org.springframework.web.server.ResponseStatusException;
 
-/**
- * Armazenamento temporário: todos os registros são perdidos ao reiniciar a
- * aplicação.
- */
+/** Persistência JDBC; filtros e indicadores continuam usando os critérios do domínio. */
 @Service
+@Transactional(readOnly = true)
 public class ConsultaService {
 
-    private final Map<String, Atendimento> registros = new LinkedHashMap<>();
+    private final JdbcTemplate jdbc;
 
     private final PacienteService pacientes;
     private final ProfissionalSaudeService profissionais;
 
-    public ConsultaService(PacienteService pacientes, ProfissionalSaudeService profissionais) {
+    public ConsultaService(PacienteService pacientes, ProfissionalSaudeService profissionais, JdbcTemplate jdbc) {
+        this.jdbc = jdbc;
         this.pacientes = pacientes;
         this.profissionais = profissionais;
     }
 
-    // Sincroniza leitura e alteração para não expor estados intermediários entre
-    // requisições.
+    // O monitor local não substitui a futura proteção da agenda entre módulos/instâncias.
+    @Transactional
     public synchronized ConsultaResposta cadastrar(CadastroConsulta entrada) {
         if (entrada == null) {
             throw new IllegalArgumentException("Os dados do cadastro são obrigatórios.");
@@ -65,12 +68,15 @@ public class ConsultaService {
         }
         // Só publica o registro depois de todas as validações, preservando a situação
         // do domínio.
-        String id;
-        do {
-            id = UUID.randomUUID().toString();
-        } while (registros.containsKey(id));
+        String id = UUID.randomUUID().toString();
         ConsultaResposta resposta = ConsultaResposta.de(id, atendimento);
-        registros.put(id, atendimento);
+        jdbc.update("""
+                INSERT INTO atendimentos (id, modalidade, paciente_id, profissional_id, data_consulta, horario,
+                    data_hora_fim, situacao, motivo, observacoes, especialidade, prioridade)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """, id, resposta.modalidade().name(), resposta.pacienteId(), resposta.medicoResponsavelId(),
+                resposta.data(), resposta.horario(), resposta.dataHoraFim(), resposta.situacao(), resposta.motivo(),
+                resposta.observacoes(), resposta.especialidade(), resposta.prioridade() == null ? null : resposta.prioridade().name());
         return resposta;
     }
 
@@ -130,8 +136,7 @@ public class ConsultaService {
     }
 
     private List<ConsultaResposta> respostas() {
-        return registros.entrySet().stream()
-                .map(registro -> ConsultaResposta.de(registro.getKey(), registro.getValue())).toList();
+        return registros().stream().map(registro -> ConsultaResposta.de(registro.id(), registro.atendimento())).toList();
     }
 
     private static Predicate<ConsultaResposta> criterios(String pacienteId,
@@ -172,6 +177,7 @@ public class ConsultaService {
         return ConsultaResposta.de(id, obter(id));
     }
 
+    @Transactional
     public synchronized ConsultaResposta alterarSituacao(String id, AlteracaoSituacao entrada) {
         Atendimento atendimento = obter(id);
         if (entrada == null) {
@@ -205,14 +211,16 @@ public class ConsultaService {
                 }
             }
         }
-        return ConsultaResposta.de(id, atendimento);
+        ConsultaResposta resposta = ConsultaResposta.de(id, atendimento);
+        jdbc.update("UPDATE atendimentos SET situacao = ? WHERE id = ?", resposta.situacao(), id);
+        return resposta;
     }
 
     private void validarDisponibilidade(String idIgnorado, Consulta consulta) {
         ValidadorAgendamento.validarIntervalo(consulta.getDataHoraInicio(), consulta.getDataHoraFim());
-        for (var registro : registros.entrySet()) {
-            if (!registro.getKey().equals(idIgnorado)
-                    && registro.getValue() instanceof Consulta outra
+        for (var registro : registros()) {
+            if (!registro.id().equals(idIgnorado)
+                    && registro.atendimento() instanceof Consulta outra
                     && Consulta.ocupaAgenda(outra.getSituacao())) {
                 ValidadorAgendamento.validarConflito(consulta.getDataHoraInicio(), consulta.getDataHoraFim(),
                         consulta.getPacienteId(), consulta.getMedicoResponsavelId(),
@@ -234,7 +242,8 @@ public class ConsultaService {
 
         ValidadorAgendamento.validarIntervalo(inicio, fim);
 
-        for (Atendimento atendimento : registros.values()) {
+        for (var registro : registros()) {
+            Atendimento atendimento = registro.atendimento();
 
             if (atendimento instanceof Consulta consulta
                     && Consulta.ocupaAgenda(consulta.getSituacao())) {
@@ -253,11 +262,33 @@ public class ConsultaService {
     }
 
     private Atendimento obter(String id) {
-        Atendimento atendimento = registros.get(id);
-        if (atendimento == null) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Registro de consulta não encontrado.");
-        }
-        return atendimento;
+        return jdbc.query("SELECT * FROM atendimentos WHERE id = ?", this::mapear, id)
+                .stream().findFirst()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Registro de consulta não encontrado."));
+    }
+
+    private record Registro(String id, Atendimento atendimento) { }
+
+    private List<Registro> registros() {
+        return jdbc.query("SELECT * FROM atendimentos ORDER BY ordem_cadastro",
+                (rs, linha) -> new Registro(rs.getString("id"), mapear(rs, linha)));
+    }
+
+    private Atendimento mapear(ResultSet rs, int linha) throws SQLException {
+        LocalDate data = rs.getObject("data_consulta", LocalDate.class);
+        LocalTime horario = rs.getObject("horario", LocalTime.class);
+        String paciente = rs.getString("paciente_id");
+        String profissional = rs.getString("profissional_id");
+        String situacao = rs.getString("situacao");
+        LocalDateTime fim = rs.getObject("data_hora_fim", LocalDateTime.class);
+        return switch (ModalidadeConsulta.valueOf(rs.getString("modalidade"))) {
+            case ROTINA -> ConsultaRotina.reconstituir(data, horario, paciente, profissional,
+                    rs.getString("motivo"), rs.getString("observacoes"), fim, SituacaoConsulta.valueOf(situacao));
+            case ESPECIALIZADA -> ConsultaEspecializada.reconstituir(data, horario, paciente, profissional,
+                    rs.getString("especialidade"), rs.getString("observacoes"), fim, SituacaoConsulta.valueOf(situacao));
+            case EMERGENCIA -> AtendimentoEmergencia.reconstituir(data, horario, paciente, profissional,
+                    PrioridadeEmergencia.valueOf(rs.getString("prioridade")), SituacaoEmergencia.valueOf(situacao));
+        };
     }
 
     private String obterEspecialidadeProfissional(String medicoId) {
