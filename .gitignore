@@ -1,6 +1,7 @@
 # Compilação Java/Maven
 target/
 *.class
+/MedCare/src/backend/data/
 
 # Configurações locais das IDEs
 .idea/

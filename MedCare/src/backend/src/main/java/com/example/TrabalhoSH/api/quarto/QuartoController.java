@@ -29,6 +29,21 @@ public class QuartoController {
         return service.listar();
     }
 
+    @GetMapping("/disponiveis")
+    public List<QuartoResposta> listarDisponiveis() {
+        return service.listarDisponiveis();
+    }
+
+    @GetMapping("/ocupados")
+    public List<QuartoResposta> listarOcupados() {
+        return service.listarOcupados();
+    }
+
+    @GetMapping("/indicadores")
+    public IndicadoresQuartosResposta indicadores() {
+        return service.indicadores();
+    }
+
     @GetMapping("/{id}")
     public QuartoResposta buscar(@PathVariable String id) {
         return service.buscar(id);

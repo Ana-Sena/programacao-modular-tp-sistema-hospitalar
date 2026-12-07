@@ -12,18 +12,24 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 /** Controller e serviço reais, com MockMvc isolado: não inicia aplicação ou servidor. */
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:medcare-test;DB_CLOSE_DELAY=-1")
 class ConsultaApiTest {
 
     private ConsultaService service;
     private String pacienteId;
     private String medicoId;
     private ProfissionalSaudeService profissionais;
+    @Autowired private JdbcTemplate jdbc;
+    @Autowired private PacienteService pacientes;
     private MockMvc mvc;
     private static final String ROTINA = """
             {"modalidade":"ROTINA","data":"2026-11-05","horario":"10:30:00",
@@ -40,7 +46,9 @@ class ConsultaApiTest {
 
     @BeforeEach
     void preparar() {
-        PacienteService pacientes = new PacienteService();
+        jdbc.update("DELETE FROM internacoes");
+        jdbc.update("DELETE FROM quartos");
+        jdbc.update("DELETE FROM pacientes");
         profissionais = new ProfissionalSaudeService();
         medicoId = cadastrarMedico(profissionais);
         pacienteId = pacientes.cadastrar(new CadastroPaciente("Ana", "52998224725", LocalDate.of(2000, 1, 1),
