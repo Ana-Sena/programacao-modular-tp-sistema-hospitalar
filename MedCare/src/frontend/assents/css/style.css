@@ -218,6 +218,37 @@ h2 {
   overflow:hidden;
 }
 
+.metrics {
+  display:grid;
+  grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:14px;
+  margin-bottom:22px;
+}
+
+.metrics .panel {
+  display:flex;
+  flex-direction:column;
+  gap:8px;
+  padding:18px 20px;
+}
+
+.metrics span {
+  color:var(--muted);
+  font-size:12px;
+}
+
+.metrics strong {
+  font-size:25px;
+}
+
+.info.error {
+  color:#a33434;
+  background:#fff1f0;
+  border:1px solid #f0c7c3;
+  border-radius:8px;
+  padding:12px 16px;
+}
+
 .toolbar {
   display:flex;
   gap:18px;
@@ -520,6 +551,9 @@ footer {
   .badge {
     font-size:10px;
   }
+  .metrics {
+    grid-template-columns:1fr 1fr;
+  }
 }
 /* Os controles de operação são apenas visuais nesta sprint. */
 button:disabled {
@@ -557,3 +591,12 @@ input:disabled,select:disabled,textarea:disabled {
 .form-preview-body {
   padding:0 24px 24px;
 }
+
+/* Integração restrita ao módulo de consultas; mantém os componentes visuais existentes. */
+#consultas .c-panel { margin-top:22px; }
+#consultas .toolbar { flex-wrap:wrap; align-items:end; }
+#consultas .toolbar .field { flex:1 1 180px; }
+#consultas .c-erro { color:#a12929; }
+#consultas td { white-space:pre-line; overflow-wrap:anywhere; max-width:300px; }
+#consultas .row-action { margin-bottom:6px; }
+#consultas #c-lista-status { padding:0 24px; }

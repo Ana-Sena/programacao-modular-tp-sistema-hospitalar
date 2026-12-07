@@ -7,12 +7,26 @@ import java.time.LocalTime;
 public class AtendimentoEmergencia extends Atendimento {
 
     private final PrioridadeEmergencia prioridade;
-    private SituacaoEmergencia situacao = SituacaoEmergencia.AGUARDANDO_AVALIACAO;
+    private SituacaoEmergencia situacao;
 
     public AtendimentoEmergencia(LocalDate data, LocalTime horario, String pacienteId,
                             String medicoResponsavelId, PrioridadeEmergencia prioridade) {
+        this(data, horario, pacienteId, medicoResponsavelId, prioridade, SituacaoEmergencia.AGUARDANDO_AVALIACAO);
+    }
+
+    private AtendimentoEmergencia(LocalDate data, LocalTime horario, String pacienteId,
+            String medicoResponsavelId, PrioridadeEmergencia prioridade, SituacaoEmergencia situacao) {
         super(data, horario, pacienteId, medicoResponsavelId);
         this.prioridade = prioridade;
+        this.situacao = java.util.Objects.requireNonNull(situacao);
+    }
+
+    /** Restaura a situação sem exigir agendamento nem executar atendimento novamente. */
+    public static AtendimentoEmergencia reconstituir(LocalDate data, LocalTime horario, String pacienteId,
+            String medicoResponsavelId, PrioridadeEmergencia prioridade, SituacaoEmergencia situacao) {
+        var emergencia = new AtendimentoEmergencia(data, horario, pacienteId, medicoResponsavelId, prioridade, situacao);
+        emergencia.validarEstrutura();
+        return emergencia;
     }
 
     public PrioridadeEmergencia getPrioridade() {

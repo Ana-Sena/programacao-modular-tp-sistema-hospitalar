@@ -6,6 +6,10 @@ public class Especialista extends ProfissionalSaude{
         super();
     }
 
+    public Especialista(String id) {
+        super(id);
+    }
+
     public Especialista(String nome, String registroProfissional,String especialidade, String telefone, String email) {
         super(nome, registroProfissional, especialidade, telefone, email);
     }

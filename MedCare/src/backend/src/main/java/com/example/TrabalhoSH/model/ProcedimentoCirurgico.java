@@ -1,5 +1,8 @@
 package com.example.TrabalhoSH.model;
+
 import java.time.LocalDateTime;
+
+import com.example.TrabalhoSH.dominio.cirurgia.SalaCirurgica;
 import com.example.TrabalhoSH.dominio.paciente.Paciente;
 import com.example.TrabalhoSH.enums.SituacaoProcedimento;
 
@@ -16,8 +19,23 @@ public class ProcedimentoCirurgico {
     private LocalDateTime dataHoraInicio;
     private LocalDateTime dataHoraFim;
     private SituacaoProcedimento situacao;
+    private SalaCirurgica salaCirurgica;
+    private LocalDateTime dataHoraFimPrevista;
 
-    public ProcedimentoCirurgico(int id, Paciente paciente, Cirurgiao cirurgiao, String descricao, String tipo, String observacoesPreOperatorias, String observacoesPosOperatorias, LocalDateTime dataHoraPrevista, LocalDateTime dataHoraInicio, LocalDateTime dataHoraFim) {
+    public ProcedimentoCirurgico(
+            int id,
+            Paciente paciente,
+            Cirurgiao cirurgiao,
+            String descricao,
+            String tipo,
+            String observacoesPreOperatorias,
+            String observacoesPosOperatorias,
+            LocalDateTime dataHoraPrevista,
+            LocalDateTime dataHoraInicio,
+            LocalDateTime dataHoraFim,
+            SalaCirurgica salaCirurgica,
+            LocalDateTime dataHoraFimPrevista) {
+
         this.id = id;
         this.paciente = paciente;
         this.cirurgiao = cirurgiao;
@@ -28,7 +46,21 @@ public class ProcedimentoCirurgico {
         this.dataHoraPrevista = dataHoraPrevista;
         this.dataHoraInicio = dataHoraInicio;
         this.dataHoraFim = dataHoraFim;
+        this.salaCirurgica = salaCirurgica;
+        this.dataHoraFimPrevista = dataHoraFimPrevista;
         this.situacao = SituacaoProcedimento.AGENDADO;
+    }
+
+    /** Recupera o histórico sem executar transições que sobrescreveriam as datas efetivas. */
+    public static ProcedimentoCirurgico reconstituir(int id, Paciente paciente, Cirurgiao cirurgiao,
+            String descricao, String tipo, String observacoesPreOperatorias, String observacoesPosOperatorias,
+            LocalDateTime dataHoraPrevista, LocalDateTime dataHoraInicio, LocalDateTime dataHoraFim,
+            SalaCirurgica sala, LocalDateTime dataHoraFimPrevista, SituacaoProcedimento situacao) {
+        var procedimento = new ProcedimentoCirurgico(id, paciente, cirurgiao, descricao, tipo,
+                observacoesPreOperatorias, observacoesPosOperatorias, dataHoraPrevista,
+                dataHoraInicio, dataHoraFim, sala, dataHoraFimPrevista);
+        procedimento.situacao = java.util.Objects.requireNonNull(situacao);
+        return procedimento;
     }
 
     public int getId() {
@@ -119,11 +151,26 @@ public class ProcedimentoCirurgico {
         this.situacao = situacao;
     }
 
+    public SalaCirurgica getSalaCirurgica() {
+        return salaCirurgica;
+    }
+
+    public void setSalaCirurgica(SalaCirurgica salaCirurgica) {
+        this.salaCirurgica = salaCirurgica;
+    }
+
+    public LocalDateTime getDataHoraFimPrevista() {
+        return dataHoraFimPrevista;
+    }
+
+    public void setDataHoraFimPrevista(LocalDateTime dataHoraFimPrevista) {
+        this.dataHoraFimPrevista = dataHoraFimPrevista;
+    }
+
     public void iniciarProcedimento() {
         if (this.situacao != SituacaoProcedimento.AGENDADO) {
             throw new IllegalStateException(
-                    "Só é possível iniciar um procedimento que esteja agendado."
-            );
+                    "Só é possível iniciar um procedimento que esteja agendado.");
         }
         this.situacao = SituacaoProcedimento.EM_ANDAMENTO;
         this.dataHoraInicio = LocalDateTime.now();
@@ -133,20 +180,17 @@ public class ProcedimentoCirurgico {
 
         if (this.situacao != SituacaoProcedimento.EM_ANDAMENTO) {
             throw new IllegalStateException(
-                    "Só é possível concluir um procedimento que esteja em andamento."
-            );
+                    "Só é possível concluir um procedimento que esteja em andamento.");
         }
         this.situacao = SituacaoProcedimento.CONCLUIDO;
         this.dataHoraFim = LocalDateTime.now();
     }
 
-
     public void cancelarProcedimento() {
         if (this.situacao == SituacaoProcedimento.CONCLUIDO ||
                 this.situacao == SituacaoProcedimento.CANCELADO) {
             throw new IllegalStateException(
-                    "Não é possível cancelar um procedimento concluído ou já cancelado."
-            );
+                    "Não é possível cancelar um procedimento concluído ou já cancelado.");
         }
         this.situacao = SituacaoProcedimento.CANCELADO;
     }
