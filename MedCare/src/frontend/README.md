@@ -7,7 +7,10 @@ integrados consultam a API, sem dados demonstrativos.
 
 ## Executar localmente
 
-Na raiz do repositório, com Python 3 disponível:
+Requisitos: Python 3.9+; Node 20+ para testes. Backend: JDK 21+ e Maven 3.6.3+.
+O [guia principal](../../../README.md) reúne execução, banco e testes.
+
+Na raiz do repositório, com Python disponível:
 
 ```bash
 python3 MedCare/src/frontend/dev.py
@@ -22,16 +25,18 @@ cd MedCare/src/backend
 mvn spring-boot:run
 ```
 
-Para apontar o frontend para outra porta local da API:
+Para usar backend na 8081 (iniciado com SERVER_PORT=8081) e proxy na 5501:
 
 ```bash
-MEDCARE_API_URL=http://127.0.0.1:8081 python3 MedCare/src/frontend/dev.py
+MEDCARE_API_URL=http://127.0.0.1:8081 MEDCARE_FRONTEND_PORT=5501 python3 MedCare/src/frontend/dev.py
 ```
+
+No exemplo de portas alternativas, abra `http://127.0.0.1:5501/assents/templates/index.html`.
 
 `assents/js/config.js` define a base HTTP do cliente como `/api`. O proxy de
 `dev.py` encaminha esse prefixo à origem local configurada, mantendo a mesma
 origem no navegador, sem mudanças de CORS no backend. Ele escuta somente em
-127.0.0.1:5500 e encaminha as rotas hospitalares GET/POST/PATCH usadas pelas telas.
+127.0.0.1, na porta 5500 por padrão (ou MEDCARE_FRONTEND_PORT), e encaminha as rotas hospitalares GET/POST/PATCH usadas pelas telas.
 É uma ferramenta local, não um servidor de produção. Não abra o HTML via `file://`
 para usar a integração: isso não disponibiliza o proxy.
 
@@ -69,9 +74,9 @@ sem HTML vindo da API. Não se utiliza localStorage ou fonte paralela de registr
 ## Limitações e integração
 
 Os módulos são persistidos pelo backend no H2 existente. O frontend não utiliza
-localStorage como banco e não cria dados de exemplo. A presença de registros após
-reinício completo e a execução integrada no navegador serão verificadas na etapa
-final; não foram iniciados servidores ou banco de desenvolvimento nesta etapa.
+localStorage como banco e não cria dados de exemplo. A execução pelo navegador
+e o reinício real com H2 temporário foram verificados na etapa 8, sem tocar no banco
+de desenvolvimento. Veja o [relatório](../../docs/validacao-sprint3.md).
 
 A seleção de cirurgiões usa `tipo: "cirurgiao"` retornado pela API de profissionais.
 Esse campo foi acrescentado à resposta, preservando os campos anteriores. A categoria
@@ -116,11 +121,11 @@ Os testes JavaScript usam transporte simulado e um DOM mínimo para testar
 payloads, rotas, erros, transições, bloqueio de duplicações, preservação e
 atualização da listagem. Os testes Python simulam o transporte do proxy, sem abrir
 porta ou iniciar backend. Não substituem validação visual e funcional no navegador,
-que não foi executada nesta etapa.
+executada separadamente na etapa 8 e descrita no relatório.
 
-## Roteiro manual da etapa final
+## Roteiro manual para repetir a validação
 
-Somente quando autorizado a iniciar a API e o proxy:
+Use dados fictícios e banco temporário exclusivo ao repetir estes cenários:
 
 1. Abra Pacientes, Profissionais e Quartos. Cadastre um paciente, um clínico,
    especialista e cirurgião. Confira obrigatoriedade de especialidade e mensagens
@@ -142,4 +147,5 @@ Somente quando autorizado a iniciar a API e o proxy:
    preservados. Clique duas vezes em salvar para verificar bloqueio. Reinicie a API
    e confira persistência real, sem dados demonstrativos ou fallback local.
 8. Confira navegação, rolagem, teclado, campos obrigatórios e layout em desktop e
-   dispositivo estreito. A revisão visual e de execução completa ainda não foi feita.
+   dispositivo estreito. A validação registrada cobriu Chrome desktop e viewport de 390px;
+   outros navegadores e aparelhos físicos não foram conferidos.

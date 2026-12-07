@@ -77,6 +77,14 @@ class ProxyTest(unittest.TestCase):
                 transporte.assert_not_called()
             self.assertEqual(handler.resultado, 404)
 
+    def test_porta_frontend_configuravel_e_validada(self):
+        with patch.dict(dev.os.environ, {'MEDCARE_FRONTEND_PORT': '5511'}):
+            self.assertEqual(dev.porta_frontend(), 5511)
+        for valor in ['0', '65536', 'abc']:
+            with patch.dict(dev.os.environ, {'MEDCARE_FRONTEND_PORT': valor}):
+                with self.assertRaises(SystemExit):
+                    dev.porta_frontend()
+
 
 if __name__ == '__main__':
     unittest.main()

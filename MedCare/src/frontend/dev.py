@@ -63,10 +63,21 @@ class Handler(SimpleHTTPRequestHandler):
     do_PATCH = do_POST
 
 
+def porta_frontend():
+    try:
+        porta = int(os.environ.get('MEDCARE_FRONTEND_PORT', '5500'))
+        if not 1 <= porta <= 65535:
+            raise ValueError()
+        return porta
+    except ValueError:
+        raise SystemExit('MEDCARE_FRONTEND_PORT deve ser um inteiro entre 1 e 65535.')
+
+
 if __name__ == '__main__':
     destino = urlsplit(API_URL)
     if destino.scheme != 'http' or destino.hostname not in ('localhost', '127.0.0.1', '::1') or destino.path or destino.query or destino.fragment:
         raise SystemExit('MEDCARE_API_URL deve apontar para uma origem HTTP local, sem caminho.')
     handler = partial(Handler, directory=str(Path(__file__).resolve().parent))
-    print('Frontend: http://127.0.0.1:5500/assents/templates/index.html#consultas')
-    ThreadingHTTPServer(('127.0.0.1', 5500), handler).serve_forever()
+    porta = porta_frontend()
+    print(f'Frontend: http://127.0.0.1:{porta}/assents/templates/index.html#consultas')
+    ThreadingHTTPServer(('127.0.0.1', porta), handler).serve_forever()

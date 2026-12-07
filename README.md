@@ -1,172 +1,109 @@
 # MedCare 🏥
 
-Sistema de informação hospitalar desenvolvido como trabalho prático da disciplina de Programação Modular. O MedCare reúne o cadastro de pacientes, profissionais, consultas, internações e quartos em uma interface web conectada a uma API REST.
+Sistema hospitalar acadêmico da disciplina de Programação Modular. A Sprint 3 reúne
+pacientes, profissionais, consultas, emergências, internações, quartos, salas e
+procedimentos cirúrgicos, com frontend HTML/CSS/JavaScript e API Spring Boot/JDBC/H2.
 
-![Tela de quartos do MedCare, com indicadores de disponibilidade e ocupação](MedCare/docs/medcare-quartos.png)
+## Requisitos
 
-## Funcionalidades
+- JDK **21 ou superior** (o projeto compila para Java 21) e Maven **3.6.3 ou superior**.
+- Python **3.9 ou superior** para o proxy local e seus testes.
+- Node.js **20 ou superior**, somente para os testes e verificações JavaScript.
+- Navegador moderno. Não há instalação de pacotes npm nem build de frontend.
+- Maven precisa das dependências: na primeira execução, permita o download normal.
+  `-o` só funciona quando as dependências já estão no cache local.
 
-- Cadastro e consulta de pacientes, com validação de CPF e endereço.
-- Cadastro de quartos com tipo e capacidade.
-- Consulta de quartos com vagas, quartos lotados e indicadores de ocupação.
-- Registro de internações e altas, com controle de capacidade, prevenção de internações simultâneas do mesmo paciente e histórico de entrada, saída e quarto.
-- Interface web para operar pacientes, internações, quartos e histórico.
-- Respostas de erro padronizadas pela API.
+## Executar localmente
 
-## Tecnologias
+Comandos abaixo em shell Bash, partindo da **raiz deste repositório**.
 
-- Java 21 e Spring Boot
-- Maven
-- H2 para persistência de pacientes, quartos e internações
-- HTML, CSS e JavaScript para a interface
+**Terminal 1 — backend:**
 
-## Cartão CRC
-
-> Os relatos de etapas abaixo são históricos. A implementação atual usa JDBC,
-> agenda compartilhada transacional e API cirúrgica. Consulte as rotas, validações
-> e instruções atualizadas no [README do backend](MedCare/src/backend/README.md).
-
-## Sprint 3 — conflitos de agendamento (etapa 1)
-
-Consultas de rotina e especializadas mantêm `data` + `horario` como início e
-passam a exigir `dataHoraFim` (`LocalDateTime`) no cadastro e nos construtores.
-Exemplo: `data: "2026-12-07"`, `horario: "23:00:00"`,
-`dataHoraFim: "2026-12-08T01:00:00"`. O fim também aparece na resposta da API.
-São horários locais, sem fuso, seguindo a representação existente. Não há duração
-padrão: clientes precisam informar o fim, estritamente posterior ao início.
-O intervalo é `[início, fim)`, permitindo consultas consecutivas e a passagem da meia-noite.
-
-`ValidadorAgendamento`, em `dominio.atendimento`, valida intervalos e compara
-um par de atendimentos pelos IDs existentes de paciente e profissional, sem
-armazenar dados. Alexia pode reutilizar `validarIntervalo` e `validarConflito`.
-O chamador deve selecionar registros que ocupam a agenda, excluir o próprio ID
-nas alterações e executar validação e gravação sob a mesma proteção de concorrência.
-`ConsultaService` faz isso com os métodos sincronizados e o mapa já existente;
-valida antes de salvar ou alterar a situação. `CANCELADA` e `NAO_COMPARECEU` não
-bloqueiam; todas as outras situações, inclusive `CONCLUIDA`, bloqueiam o intervalo
-registrado. O fluxo existente continua proibindo reativar consultas canceladas.
-Não existe edição de data, horário, paciente ou profissional nesta API.
-
-`AtendimentoIndisponivelException` estende `IllegalStateException` e aproveita o
-tratamento HTTP 409 de `ConsultaErros`, sem criar outro tratamento global.
-Emergências permanecem sem agendamento prévio e sem fim obrigatório; não participam
-desta validação de agenda, nem recebem novas regras de alocação de recursos.
-
-Pendências com Alexia: `ProcedimentoCirurgico` é separado de `Atendimento` e não
-possui armazenamento compartilhado com consultas. Conflitos entre cirurgias e
-consultas **ainda não estão resolvidos**. A integração precisará definir o fim
-previsto da cirurgia (sem confundi-lo com o fim real), adaptar as associações aos
-mesmos IDs, consultar ambos os módulos e garantir atomicidade entre validar e
-salvar. O tratamento de exceções da futura API cirúrgica também deverá reconhecer
-a exceção. O frontend deverá enviar `dataHoraFim`; não foi alterado nesta etapa.
-
-Testes unitários desta etapa, sem servidor, banco ou contexto Spring:
-
-```sh
+```bash
 cd MedCare/src/backend
-mvn -o -Dtest=ConflitosAgendamentoTest,AtendimentoTest,SituacoesAtendimentoTest test
+mvn spring-boot:run
 ```
 
-## Sprint 3 — filtros e ordenação de emergências (etapa 2)
+**Terminal 2 — frontend/proxy, novamente a partir da raiz:**
 
-`GET /consultas` aceita os parâmetros opcionais `pacienteId`,
-`medicoResponsavelId` e `situacao`. Os filtros são combinados com `Predicate.and`:
-quando mais de um é informado, todos precisam corresponder. Sem parâmetros,
-a listagem mantém os registros e a ordem de inserção anteriores.
-
-Exemplos (substitua os IDs pelos valores dos cadastros):
-
-```text
-GET /consultas?pacienteId=p1
-GET /consultas?medicoResponsavelId=m1
-GET /consultas?pacienteId=p1&medicoResponsavelId=m1&situacao=AGENDADA
-GET /consultas/emergencias
-GET /consultas/emergencias?pacienteId=p1&situacao=AGUARDANDO_AVALIACAO
+```bash
+python3 MedCare/src/frontend/dev.py
 ```
 
-`GET /consultas/emergencias` aceita os mesmos filtros, inclui somente emergências
-e ordena explicitamente por CRITICA, ALTA, MODERADA, BAIXA (sem `ordinal()`).
-O desempate usa `data` e `horario` de entrada registrados, do mais antigo ao mais
-recente, e depois o ID em ordem lexicográfica. Sem filtro de situação, inclui
-todas as situações de emergência, inclusive concluídas.
+Abra **http://127.0.0.1:5500/assents/templates/index.html#pacientes**.
+O proxy encaminha `/api` para `http://127.0.0.1:8080`. Não abra por `file://` nem
+use `python -m http.server`: essas opções não oferecem o proxy exigido pelas telas.
+Use Ctrl+C em cada terminal para encerrar os processos que você iniciou.
 
-As situações aceitas são os nomes exatos dos enums existentes: AGENDADA,
-CONFIRMADA, EM_ATENDIMENTO, CONCLUIDA, CANCELADA, NAO_COMPARECEU e
-AGUARDANDO_AVALIACAO. Uma situação conhecida sem registros correspondentes
-retorna `[]`, inclusive AGENDADA na rota de emergências. IDs textuais são aceitos;
-IDs numéricos devem ser positivos, seguindo a validação já usada no domínio.
-Parâmetro informado vazio ou situação desconhecida retorna HTTP 400 pelo
-`ConsultaErros` existente. Não se consulta a existência de paciente ou profissional
-para buscar: um ID válido sem registros retorna HTTP 200 com `[]`.
+### Outras portas
 
-Ana e Alexia podem usar `ConsultaColecoes.filtrarEOrdenar(colecao, predicado,
-comparador)`, em `util`, com os tipos dos próprios módulos. A operação genérica
-não depende de controller, Spring ou armazenamento; produz uma nova lista não
-modificável, sem reorganizar ou remover elementos da coleção original. Não faz
-cópia profunda dos elementos. No serviço de consultas, os elementos são DTOs de
-resposta imutáveis. Um comparador neutro `(a, b) -> 0` preserva a ordem original;
-comparadores encadeados com `thenComparing` definem os desempates.
+Se as portas estiverem ocupadas, escolha portas livres; não encerre processos alheios.
+Exemplo, em dois terminais e com as mesmas pastas indicadas acima:
 
-Essas rotas consultam exclusivamente o mapa existente de `ConsultaService`:
-rotina, especializada e emergência. Cirurgias não compartilham esse armazenamento
-e não estão incluídas; sua integração permanece pendente. As regras de conflitos,
-compatibilidade, `dataHoraFim` e transições de situação não foram alteradas.
+```bash
+# Terminal 1, dentro de MedCare/src/backend:
+SERVER_PORT=8081 mvn spring-boot:run
 
-Verificação desta etapa, incluindo os testes relacionados da etapa anterior:
-
-```sh
-cd MedCare/src/backend
-mvn -o -Dtest=ConsultaColecoesTest,FiltrosAtendimentoTest,ConsultaApiTest,ConflitosAgendamentoTest,AtendimentoTest,SituacoesAtendimentoTest test
+# Terminal 2, a partir da raiz do repositório:
+MEDCARE_API_URL=http://127.0.0.1:8081 MEDCARE_FRONTEND_PORT=5501 python3 MedCare/src/frontend/dev.py
 ```
 
-Os testes de API usam MockMvc isolado, sem servidor, banco ou contexto Spring completo.
+Nesse exemplo, abra `http://127.0.0.1:5501/assents/templates/index.html#pacientes`.
+`MEDCARE_API_URL` é a origem HTTP local do backend, sem caminho. A porta do proxy
+aceita inteiros de 1 a 65535. `assents/js/config.js` permanece com `/api`; não é
+necessário editar JavaScript para trocar portas. O proxy escuta apenas em 127.0.0.1.
 
-## Sprint 3 — indicadores de atendimentos (etapa 3)
+## Banco e persistência
 
-`GET /consultas/indicadores/realizadas?dataInicial=2026-12-01&dataFinal=2026-12-31`
-conta somente ROTINA e ESPECIALIZADA em situação CONCLUIDA, incluindo ambas as
-datas. As duas datas são obrigatórias, em formato ISO AAAA-MM-DD; datas inexistentes,
-ausentes ou período invertido retornam HTTP 400 pelo tratamento existente.
-Um período de um único dia é válido. Sem resultados, retorna HTTP 200 com zero:
+A configuração normal é `jdbc:h2:file:./data/medcare;DB_CLOSE_ON_EXIT=FALSE`, usuário
+`sa`, sem senha. **O caminho é relativo ao diretório de execução do backend**:
+com o comando recomendado, o arquivo é `MedCare/src/backend/data/medcare.mv.db`.
+Iniciar Maven de outra pasta pode criar outro `data/`; não confunda bases diferentes.
+O schema é reaplicável, sem apagar tabelas/registros existentes.
 
-```json
-{"dataInicial":"2026-12-01","dataFinal":"2026-12-31","quantidade":0}
+Para validação isolada, use um caminho absoluto exclusivo e mantenha-o no reinício:
+
+```bash
+# Dentro de MedCare/src/backend, em Bash:
+validacao_dir=$(mktemp -d /tmp/medcare-validacao-XXXXXX)
+SPRING_DATASOURCE_URL="jdbc:h2:file:$validacao_dir/medcare;DB_CLOSE_ON_EXIT=FALSE" SERVER_PORT=8081 mvn spring-boot:run
+# Depois de Ctrl+C, repita a última linha no mesmo shell para reabrir a mesma base.
 ```
 
-Limitação: não existe data efetiva de realização nas consultas. O indicador usa
-`data`, a data registrada da consulta, e não a data da mudança para CONCLUIDA nem
-`dataHoraFim` (fim do intervalo agendado). Emergências não entram nessa contagem.
+Não aponte ensaios destrutivos para o banco de desenvolvimento. Não versione arquivos
+H2, logs ou perfis de navegador. Os testes Java usam H2 **em memória**, isolado da
+configuração normal; não precisam do backend nem do proxy em execução.
 
-`GET /consultas/indicadores/por-modalidade` conta todos os registros do mapa atual,
-inclusive cancelados e não comparecimentos. Todas as modalidades aparecem, mesmo
-sem registros. Exemplo verificado com MockMvc, com uma rotina concluída e uma
-emergência aguardando avaliação:
+## Testes
 
-```json
-[
-  {"modalidade":"ROTINA","quantidade":1},
-  {"modalidade":"ESPECIALIZADA","quantidade":0},
-  {"modalidade":"EMERGENCIA","quantidade":1}
-]
+Todos os comandos a partir da **raiz do repositório**:
+
+```bash
+mvn -f MedCare/src/backend/pom.xml test
+node --test MedCare/src/frontend/tests/*.test.cjs
+# Para saída detalhada de cada cenário, também é possível executar os arquivos diretamente:
+for arquivo in MedCare/src/frontend/tests/*.test.cjs; do node "$arquivo" || exit 1; done
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s MedCare/src/frontend/tests -p 'test_*.py'
+for arquivo in MedCare/src/frontend/assents/js/*.js; do node --check "$arquivo" || exit 1; done
+git diff --check
 ```
 
-O filtro opcional `?situacao=CONCLUIDA` reutiliza os enums e a validação dos filtros
-existentes. No exemplo acima, passa a contar zero emergências. Situação desconhecida
-ou vazia retorna HTTP 400. Situação válida sem resultados retorna todas as modalidades
-com zero. Não há filtro de período neste segundo indicador.
+## Entrega e limites
 
-`ConsultaColecoes.contar` recebe um `Predicate` e `contarPorGrupo` recebe `Predicate`
-e `Function`: o primeiro seleciona os registros e a função determina a chave de
-agrupamento. O serviço utiliza essas operações de fato; são genéricas, independentes
-de Spring e não alteram a coleção original. As contagens usam `long`.
+- Cadastro e transições usam regras de domínio e persistência real. Consultas e
+  cirurgias compartilham validação de conflitos e bloqueio transacional no banco.
+- Filtros e indicadores reutilizam Predicate/Function; relatórios integrados leem
+  uma visão consistente do banco. O frontend exibe os valores da API.
+- Emergências têm fluxo imediato e **não possuem intervalo de ocupação definido**;
+  não bloqueiam agenda por duração. Não há duração artificial.
+- O bloqueio único da agenda serializa gravações. SQL externo que contorne os
+  serviços não participa desse protocolo.
+- Realizadas por período conta apenas rotina/especializada concluídas, pela data
+  registrada da consulta, não por data efetiva de conclusão. Indicadores integrados
+  contam todas as situações por padrão, inclusive cancelamentos.
+- Não há edição de horários, exclusão física de procedimentos ou autenticação para
+  implantação pública. O ambiente e o proxy são locais/acadêmicos.
 
-Os indicadores abrangem apenas o armazenamento de `ConsultaService`. Cirurgias
-continuam separadas e não são incluídas; não há integração ou persistência nova.
-As regras de agendamento, compatibilidade e situações permanecem inalteradas.
-
-Testes relacionados às consultas, sem servidor, banco ou contexto Spring completo:
-
-```sh
-cd MedCare/src/backend
-mvn -o -Dtest=IndicadoresAtendimentoTest,ConsultaColecoesTest,FiltrosAtendimentoTest,ConsultaApiTest,ConflitosAgendamentoTest,AtendimentoTest,SituacoesAtendimentoTest test
-```
+Contratos e detalhes: [backend](MedCare/src/backend/README.md) e
+[frontend](MedCare/src/frontend/README.md).
+Resultados e alcance da conferência: [validação da Sprint 3](MedCare/docs/validacao-sprint3.md).

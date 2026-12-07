@@ -5,37 +5,39 @@ profissionais. Os módulos de pacientes, quartos, internações, profissionais, 
 consultas, emergências e procedimentos usam H2 com arquivo
 local; o banco conserva os registros depois que a aplicação é encerrada.
 
-## Executar
+## Executar e testar
 
-Na pasta `MedCare/src/backend`, com Java 21 e Maven instalados:
+Requisitos: JDK 21+, Maven 3.6.3+; Python 3.9+ para o proxy e Node 20+ para testes
+frontend. Consulte o [guia principal](../../../README.md) para comandos completos,
+portas alternativas, localização do H2 e validação isolada.
 
-```powershell
+Partindo da raiz do repositório, terminal do backend:
+
+```bash
+cd MedCare/src/backend
 mvn spring-boot:run
+# Outra porta: SERVER_PORT=8081 mvn spring-boot:run
 ```
 
-A API fica em `http://localhost:8080`. O banco é criado em
-`MedCare/src/backend/data/medcare.mv.db` (JDBC URL `jdbc:h2:file:./data/medcare`,
-usuário `sa`, sem senha).
+Em outro terminal, novamente na raiz:
 
-Para abrir a interface, em outro terminal entre em
-`MedCare/src/frontend/assents` e execute:
-
-```powershell
-python -m http.server 5500
+```bash
+python3 MedCare/src/frontend/dev.py
+# Backend na 8081 e frontend na 5501:
+# MEDCARE_API_URL=http://127.0.0.1:8081 MEDCARE_FRONTEND_PORT=5501 python3 MedCare/src/frontend/dev.py
 ```
 
-Abra `http://localhost:5500/templates/`. A interface usa a API local e mostra as mensagens
-de validação retornadas pelo backend.
+Abra `http://127.0.0.1:5500/assents/templates/index.html#pacientes` (ou a porta
+configurada). É necessário o proxy `/api`, não um servidor estático comum.
 
-## Testes
+O H2 normal usa `jdbc:h2:file:./data/medcare;DB_CLOSE_ON_EXIT=FALSE` (sa, sem senha).
+`./data` é relativo à pasta de execução: iniciando como acima, o arquivo será
+`MedCare/src/backend/data/medcare.mv.db`. `SPRING_DATASOURCE_URL` pode apontar para
+um caminho absoluto exclusivo em validações, sem alterar o padrão do projeto.
 
-Na pasta do backend, execute:
-
-```powershell
-mvn test
-```
-
-Os testes usam um banco H2 em memória, separado do arquivo de desenvolvimento.
+Testes, a partir da raiz: `mvn -f MedCare/src/backend/pom.xml test`.
+Na pasta do backend, basta `mvn test`. Os testes usam H2 em memória, sem acessar
+`data/medcare.mv.db`. Exemplos com `-o` abaixo pressupõem dependências já em cache.
 
 ## Endpoints
 
@@ -100,7 +102,8 @@ automaticamente; não se criam profissionais fictícios para satisfazer associa�
 
 Os testes usam H2 em memória exclusivo e o mesmo `schema.sql`, verificando leitura
 por novas instâncias, categorias, campos, associações e reaplicação do schema.
-Isso não substitui uma verificação de reinício completo da aplicação, ainda pendente.
+O reinício completo em H2 temporário em arquivo também foi conferido na etapa 8;
+veja o [relatório de validação](../../docs/validacao-sprint3.md).
 
 A persistência de consultas, emergências e procedimentos foi acrescentada na etapa 3.
 O controle compartilhado de conflitos foi integrado na etapa 4, descrita abaixo.
@@ -134,7 +137,8 @@ reservas leem os dados persistidos. Falhas não fazem fallback para memória. Te
 usam somente H2 em memória: novas instâncias, preservação dos estados e associações,
 rejeições sem alteração parcial, rollback, reaplicação do schema e ampliação de uma
 base da etapa 2 preenchida (fixture `src/test/resources/schema-etapa2.sql`).
-Reinício completo da aplicação com banco em arquivo não foi executado.
+O reinício real com banco temporário em arquivo foi verificado na etapa 8,
+com comparação dos registros e conferência das telas.
 
 As limitações de conflitos cruzados e atomicidade desta etapa foram tratadas na
 etapa 4. Emergências continuam sem intervalo de ocupação definido.
