@@ -28,6 +28,13 @@ public abstract class ProfissionalSaude {
         this.email = email;
     }
 
+    /** Expõe a categoria reconstituída pelo JDBC para seleção de profissionais na API. */
+    public String getTipo() {
+        if (this instanceof Cirurgiao) return "cirurgiao";
+        if (this instanceof Especialista) return "especialista";
+        return "clinicoGeral";
+    }
+
     // Getters e Setters
     public String getId() {
         return id;

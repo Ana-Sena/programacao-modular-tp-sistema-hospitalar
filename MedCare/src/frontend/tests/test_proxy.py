@@ -44,6 +44,39 @@ class ProxyTest(unittest.TestCase):
         self.assertEqual(handler.resultado, 502)
         self.assertIn(b'Backend indispon', handler.wfile.getvalue())
 
+    def test_rotas_hospitalares_sao_encaminhadas_sem_abrir_servidor(self):
+        rotas = [('POST', '/pacientes'), ('POST', '/profissionais'), ('POST', '/quartos'),
+                 ('POST', '/internacoes'), ('PATCH', '/internacoes/i1/situacao'),
+                 ('GET', '/quartos/indicadores'), ('GET', '/quartos/disponiveis'),
+                 ('POST', '/salas-cirurgicas'), ('GET', '/salas-cirurgicas'),
+                 ('POST', '/procedimentos-cirurgicos'), ('GET', '/procedimentos-cirurgicos/1'),
+                 ('PATCH', '/procedimentos-cirurgicos/1/situacao'),
+                 ('GET', '/atendimentos?modalidade=CIRURGIA&situacao=AGENDADO'),
+                 ('GET', '/atendimentos/indicadores/por-profissional'),
+                 ('GET', '/atendimentos/indicadores/por-modalidade')]
+        for metodo, rota in rotas:
+            with self.subTest(metodo=metodo, rota=rota):
+                handler = self.handler()
+                handler.path = '/api' + rota
+                handler.command = metodo
+                resposta = HTTPError('http://localhost', 200, 'OK', {'Content-Type': 'application/json'}, io.BytesIO(b'[]'))
+                with patch.object(dev, 'urlopen', return_value=resposta) as transporte:
+                    handler.encaminhar()
+                pedido = transporte.call_args.args[0]
+                self.assertEqual(pedido.method, metodo)
+                self.assertTrue(pedido.full_url.endswith(rota))
+                self.assertEqual(handler.resultado, 200)
+
+    def test_nao_encaminha_rotas_ou_operacoes_fora_do_escopo(self):
+        for metodo, rota in [('POST', '/atendimentos'), ('GET', '/actuator'), ('DELETE', '/pacientes/p1')]:
+            handler = self.handler()
+            handler.path, handler.command = '/api' + rota, metodo
+            handler.send_error = lambda codigo: setattr(handler, 'resultado', codigo)
+            with patch.object(dev, 'urlopen') as transporte:
+                handler.encaminhar()
+                transporte.assert_not_called()
+            self.assertEqual(handler.resultado, 404)
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -5,10 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>MedCare · Sistema hospitalar</title>
   <link rel="stylesheet" href="../css/style.css">
-  <script defer src="../js/app.js"></script>
   <script defer src="../js/config.js"></script>
   <script defer src="../js/consulta-api.js"></script>
+  <script defer src="../js/hospital-api.js"></script>
+  <script defer src="../js/app.js"></script>
   <script defer src="../js/consultas.js"></script>
+  <script defer src="../js/hospital.js"></script>
 </head>
 <body>
   <aside class="sidebar">
@@ -16,162 +18,23 @@
     <p class="nav-label">ATENDIMENTO</p>
     <nav aria-label="Navegação principal">
       <a href="#pacientes" aria-current="page">Pacientes</a><a href="#profissionais">Profissionais</a>
-      <a href="#consultas">Consultas</a><a href="#internacoes">Internações</a>
+      <a href="#consultas">Consultas</a><a href="#cirurgias">Cirurgias e salas</a><a href="#atendimentos">Atendimentos</a><a href="#internacoes">Internações</a>
       <a href="#quartos">Quartos</a><a href="#historico">Histórico</a>
     </nav>
-    <div class="sidebar-note"><span class="status-dot"></span> Ambiente acadêmico<p>Consultas conectadas à API. Demais telas demonstrativas.</p></div>
+    <div class="sidebar-note"><span class="status-dot"></span> Ambiente acadêmico<p>Registros persistidos na API hospitalar.</p></div>
   </aside>
   <main>
     <header class="topbar"><span>Gestão de atendimento</span><span class="badge">MedCare · Acadêmico</span></header>
-    <p class="info prototype-note">Consultas e emergências utilizam a API. As demais telas permanecem demonstrativas.</p>
-    <section id="pacientes" class="screen" aria-labelledby="pacientes-title">
-      <div class="page-heading">
-        <div><p class="eyebrow">CUIDADO EM CADA ETAPA</p><h1 id="pacientes-title">Pacientes</h1><p class="page-description">Cadastre e acompanhe as pessoas sob seus cuidados.</p></div>
-        <button type="button" disabled>+ Novo paciente</button>
-      </div>
-      <div class="panel">
-        <div class="toolbar">
-          <div class="search"><label for="pacientes-search">Buscar em pacientes</label><input id="pacientes-search" type="search" placeholder="Digite para buscar…" disabled></div>
-          <span class="count">3 registros</span>
-        </div>
-        <div class="table-scroll" role="region" aria-label="Lista de pacientes" tabindex="0">
-          <table>
-            <caption hidden>Lista de pacientes</caption>
-            <thead><tr><th scope="col">Paciente</th><th scope="col">CPF</th><th scope="col">Nascimento</th><th scope="col">Telefone</th><th scope="col">Ações</th></tr></thead>
-            <tbody>
-              <tr>
-                <td>Ana Clara Martins<span class="subtext">ana@example.com</span></td>
-                <td>000.000.001-00</td>
-                <td>16/04/1992</td>
-                <td>(31) 90000-1001</td>
-                <td><button type="button" class="row-action" disabled>Editar</button></td>
-              </tr>
-              <tr>
-                <td>João Pedro Souza<span class="subtext">joao@example.com</span></td>
-                <td>000.000.002-00</td>
-                <td>23/09/1978</td>
-                <td>(31) 90000-1002</td>
-                <td><button type="button" class="row-action" disabled>Editar</button></td>
-              </tr>
-              <tr>
-                <td>Mariana Oliveira<span class="subtext">mariana@example.com</span></td>
-                <td>000.000.003-00</td>
-                <td>08/01/2001</td>
-                <td>(31) 90000-1003</td>
-                <td><button type="button" class="row-action" disabled>Editar</button></td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-      <details class="form-preview panel">
-        <summary>Visualizar formulário de pacientes</summary>
-        <div class="form-preview-body">
-          <h2>Novo paciente</h2>
-          <p class="form-help">Prévia visual da primeira sprint. Campos e botões sem funcionalidade.</p>
-          <form>
-            <div class="form-grid">
-            <div class="field">
-              <label for="pacientes-nome">Nome completo</label>
-              <input id="pacientes-nome" type="text" disabled>
-            </div>
-            <div class="field">
-              <label for="pacientes-cpf">CPF</label>
-              <input id="pacientes-cpf" type="text" disabled>
-            </div>
-            <div class="field">
-              <label for="pacientes-nascimento">Nascimento</label>
-              <input id="pacientes-nascimento" type="date" disabled>
-            </div>
-            <div class="field">
-              <label for="pacientes-telefone">Telefone</label>
-              <input id="pacientes-telefone" type="tel" disabled>
-            </div>
-            <div class="field full">
-              <label for="pacientes-endereco">Endereço</label>
-              <input id="pacientes-endereco" type="text" disabled>
-            </div>
-            <div class="field">
-              <label for="pacientes-email">E-mail</label>
-              <input id="pacientes-email" type="email" disabled>
-            </div>
-            </div>
-            <div class="form-actions"><button type="button" class="secondary" disabled>Cancelar</button><button type="button" disabled>Salvar registro</button></div>
-          </form>
-        </div>
-      </details>
-      
-    </section>
+    <p id="api-message" class="info" role="status" hidden></p>
+    <section id="pacientes" class="screen" aria-labelledby="pacientes-title" hidden><h1 id="pacientes-title">Pacientes</h1><p class="info">Carregando dados…</p></section>
     <section id="profissionais" class="screen" aria-labelledby="profissionais-title" hidden>
-      <div class="page-heading">
-        <div><p class="eyebrow">CUIDADO EM CADA ETAPA</p><h1 id="profissionais-title">Profissionais</h1><p class="page-description">Organize a equipe e as especialidades de atendimento.</p></div>
-        <button type="button" disabled>+ Novo profissional</button>
-      </div>
-      <div class="panel">
-        <div class="toolbar">
-          <div class="search"><label for="profissionais-search">Buscar em profissionais</label><input id="profissionais-search" type="search" placeholder="Digite para buscar…" disabled></div>
-          <span class="count">2 registros</span>
-        </div>
-        <div class="table-scroll" role="region" aria-label="Lista de profissionais" tabindex="0">
-          <table>
-            <caption hidden>Lista de profissionais</caption>
-            <thead><tr><th scope="col">Profissional</th><th scope="col">Registro</th><th scope="col">Especialidade</th><th scope="col">Telefone</th><th scope="col">Ações</th></tr></thead>
-            <tbody>
-              <tr>
-                <td>Helena Ribeiro<span class="subtext">helena@example.com</span></td>
-                <td>CRM-MG 00001</td>
-                <td>Clínica médica</td>
-                <td>(31) 90000-2001</td>
-                <td><button type="button" class="row-action" disabled>Editar</button></td>
-              </tr>
-              <tr>
-                <td>Rafael Almeida<span class="subtext">rafael@example.com</span></td>
-                <td>CRM-MG 00002</td>
-                <td>Cardiologia</td>
-                <td>(31) 90000-2002</td>
-                <td><button type="button" class="row-action" disabled>Editar</button></td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-      <details class="form-preview panel">
-        <summary>Visualizar formulário de profissionais</summary>
-        <div class="form-preview-body">
-          <h2>Novo profissional</h2>
-          <p class="form-help">Prévia visual da primeira sprint. Campos e botões sem funcionalidade.</p>
-          <form>
-            <div class="form-grid">
-            <div class="field">
-              <label for="profissionais-nome">Nome completo</label>
-              <input id="profissionais-nome" type="text" disabled>
-            </div>
-            <div class="field">
-              <label for="profissionais-registro">Registro profissional</label>
-              <input id="profissionais-registro" type="text" disabled>
-            </div>
-            <div class="field">
-              <label for="profissionais-especialidade">Especialidade</label>
-              <input id="profissionais-especialidade" type="text" disabled>
-            </div>
-            <div class="field">
-              <label for="profissionais-telefone">Telefone</label>
-              <input id="profissionais-telefone" type="tel" disabled>
-            </div>
-            <div class="field">
-              <label for="profissionais-email">E-mail</label>
-              <input id="profissionais-email" type="email" disabled>
-            </div>
-            </div>
-            <div class="form-actions"><button type="button" class="secondary" disabled>Cancelar</button><button type="button" disabled>Salvar registro</button></div>
-          </form>
-        </div>
-      </details>
-      
+      <div class="page-heading"><div><p class="eyebrow">CUIDADO EM CADA ETAPA</p><h1 id="profissionais-title">Profissionais</h1></div><button id="profissionais-atualizar" type="button" class="secondary">Atualizar dados</button></div>
+      <p id="profissionais-status" class="info" role="status">Selecione Atualizar dados para consultar a API.</p>
+      <div class="panel"><div class="table-scroll"><table><thead><tr><th>Nome</th><th>Categoria</th><th>Registro</th><th>Especialidade</th><th>Telefone</th><th>E-mail</th></tr></thead><tbody id="pro-linhas"></tbody></table></div></div><details class="form-preview panel"><summary>Cadastrar profissional</summary><div class="form-preview-body"><form id="pro-form"><div class="form-grid"><div class="field"><label for="pro-tipo">Categoria</label><select id="pro-tipo" name="tipo" required><option value="clinicoGeral">Clínico geral</option><option value="especialista">Especialista</option><option value="cirurgiao">Cirurgião</option></select></div><div class="field"><label for="pro-nome">Nome completo</label><input id="pro-nome" name="nome" required type="text"></div><div class="field"><label for="pro-registroProfissional">Registro profissional</label><input id="pro-registroProfissional" name="registroProfissional" required type="text"></div><div class="field"><label for="pro-especialidade">Especialidade</label><input id="pro-especialidade" name="especialidade" type="text"></div><div class="field"><label for="pro-telefone">Telefone</label><input id="pro-telefone" name="telefone" type="text"></div><div class="field"><label for="pro-email">E-mail</label><input id="pro-email" name="email" type="text"></div></div><div class="form-actions"><button type="submit">Salvar profissional</button></div></form></div></details>
     </section>
     <section id="consultas" class="screen" aria-labelledby="consultas-title" hidden>
       <div class="page-heading"><div><p class="eyebrow">CUIDADO EM CADA ETAPA</p><h1 id="consultas-title">Consultas e emergências</h1><p class="page-description">Cadastre e acompanhe os atendimentos da API.</p></div><button id="c-novo" type="button">+ Novo atendimento</button></div>
-      <p class="info">Registros temporários: serão perdidos quando o backend reiniciar. Cirurgias não estão incluídas.</p>
+      <p class="info">Registros persistidos. Consulte cirurgias e indicadores integrados na seção Atendimentos.</p>
       <p id="c-mensagem" role="status" aria-live="polite"></p>
       <p id="c-catalogos-status" role="status"></p>
       <datalist id="c-pacientes"></datalist><datalist id="c-profissionais"></datalist>
@@ -195,185 +58,20 @@
       <p id="c-modalidades-status" role="status"></p><ul id="c-modalidades"></ul>
       </div></div>
     </section>
-    <section id="internacoes" class="screen" aria-labelledby="internacoes-title" hidden>
-      <div class="page-heading">
-        <div><p class="eyebrow">CUIDADO EM CADA ETAPA</p><h1 id="internacoes-title">Internações</h1><p class="page-description">Acompanhe entradas, permanências e altas dos pacientes.</p></div>
-        <button type="button" disabled>+ Nova internação</button>
-      </div>
-      <div class="panel">
-        <div class="toolbar">
-          <div class="search"><label for="internacoes-search">Buscar em internações</label><input id="internacoes-search" type="search" placeholder="Digite para buscar…" disabled></div>
-          <span class="count">2 registros</span>
-        </div>
-        <div class="table-scroll" role="region" aria-label="Lista de internações" tabindex="0">
-          <table>
-            <caption hidden>Lista de internações</caption>
-            <thead><tr><th scope="col">Paciente</th><th scope="col">Profissional</th><th scope="col">Quarto</th><th scope="col">Entrada</th><th scope="col">Previsão de alta</th><th scope="col">Alta efetiva</th><th scope="col">Situação</th><th scope="col">Ações</th></tr></thead>
-            <tbody>
-              <tr>
-                <td>João Pedro Souza</td>
-                <td>Helena Ribeiro</td>
-                <td>101</td>
-                <td>06/10/2026 às 10:00</td>
-                <td>10/10/2026</td>
-                <td>—</td>
-                <td><span class="pill">Em internação</span></td>
-                <td><button type="button" class="row-action" disabled>Editar</button> <button type="button" class="row-action" disabled>Registrar alta</button></td>
-              </tr>
-              <tr>
-                <td>Ana Clara Martins</td>
-                <td>Rafael Almeida</td>
-                <td>102</td>
-                <td>12/09/2026 às 08:00</td>
-                <td>14/09/2026</td>
-                <td>14/09/2026 às 11:00</td>
-                <td><span class="pill neutral">Alta registrada</span></td>
-                <td><button type="button" class="row-action" disabled>Editar</button></td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-      <details class="form-preview panel">
-        <summary>Visualizar formulário de internações</summary>
-        <div class="form-preview-body">
-          <h2>Nova internação</h2>
-          <p class="form-help">Prévia visual da primeira sprint. Campos e botões sem funcionalidade.</p>
-          <form>
-            <div class="form-grid">
-            <div class="field">
-              <label for="internacoes-paciente">Paciente</label>
-              <select id="internacoes-paciente" disabled><option>Selecione…</option><option>Ana Clara Martins</option><option>João Pedro Souza</option><option>Mariana Oliveira</option></select>
-            </div>
-            <div class="field">
-              <label for="internacoes-profissional">Profissional responsável</label>
-              <select id="internacoes-profissional" disabled><option>Selecione…</option><option>Helena Ribeiro · Clínica médica</option><option>Rafael Almeida · Cardiologia</option></select>
-            </div>
-            <div class="field">
-              <label for="internacoes-quarto">Quarto</label>
-              <select id="internacoes-quarto" disabled><option>Selecione…</option><option>Quarto 101 · 1/2 ocupados</option><option>Quarto 102 · 0/1 ocupados</option><option>Quarto 201 · Manutenção</option></select>
-            </div>
-            <div class="field">
-              <label for="internacoes-entrada">Entrada</label>
-              <input id="internacoes-entrada" type="datetime-local" disabled>
-            </div>
-            <div class="field">
-              <label for="internacoes-previsao">Previsão de alta</label>
-              <input id="internacoes-previsao" type="date" disabled>
-            </div>
-            <div class="field">
-              <label for="internacoes-alta">Alta efetiva</label>
-              <input id="internacoes-alta" type="datetime-local" disabled>
-            </div>
-            <div class="field full">
-              <label for="internacoes-observacoes">Observações</label>
-              <textarea id="internacoes-observacoes" disabled></textarea>
-            </div>
-            </div>
-            <div class="form-actions"><button type="button" class="secondary" disabled>Cancelar</button><button type="button" disabled>Salvar registro</button></div>
-          </form>
-        </div>
-      </details>
-      
+    <section id="internacoes" class="screen" aria-labelledby="internacoes-title" hidden><h1 id="internacoes-title">Internações</h1><p class="info">Carregando dados…</p></section>
+    <section id="quartos" class="screen" aria-labelledby="quartos-title" hidden><h1 id="quartos-title">Quartos</h1><p class="info">Carregando dados…</p></section>
+    <section id="historico" class="screen" aria-labelledby="historico-title" hidden><h1 id="historico-title">Histórico</h1><p class="info">Carregando dados…</p></section>
+    <section id="cirurgias" class="screen" aria-labelledby="cirurgias-title" hidden>
+      <div class="page-heading"><div><p class="eyebrow">CUIDADO EM CADA ETAPA</p><h1 id="cirurgias-title">Cirurgias e salas</h1></div><button id="cirurgias-atualizar" type="button" class="secondary">Atualizar dados</button></div>
+      <p id="cirurgias-status" class="info" role="status">Selecione Atualizar dados para consultar a API.</p>
+      <p id="cir-catalogos" class="info"></p><div class="panel"><h2>Salas cirúrgicas</h2><div class="table-scroll"><table><thead><tr><th>Identificador</th><th>Número</th><th>Andar</th></tr></thead><tbody id="s-linhas"></tbody></table></div></div><details class="form-preview panel"><summary>Cadastrar sala</summary><div class="form-preview-body"><form id="s-form"><div class="form-grid"><div class="field"><label for="s-id">Identificador da sala</label><input id="s-id" name="id" required type="text"></div><div class="field"><label for="s-numero">Número da sala</label><input id="s-numero" name="numero" required type="text"></div><div class="field"><label for="s-andar">Andar</label><input id="s-andar" name="andar" required type="number" step="1"></div></div><div class="form-actions"><button type="submit">Salvar sala</button></div></form></div></details><details class="form-preview panel"><summary>Agendar cirurgia</summary><div class="form-preview-body"><form id="cir-form"><div class="form-grid"><div class="field"><label for="cir-id">Identificador do procedimento</label><input id="cir-id" name="id" required type="number" step="1" min="1" max="2147483647"></div><div class="field"><label for="cir-pacienteId">Paciente</label><select id="cir-pacienteId" name="pacienteId" required><option value="">Selecione</option></select></div><div class="field"><label for="cir-cirurgiaoId">Cirurgião habilitado</label><select id="cir-cirurgiaoId" name="cirurgiaoId" required><option value="">Selecione</option></select></div><div class="field"><label for="cir-salaId">Sala cirúrgica</label><select id="cir-salaId" name="salaId" required><option value="">Selecione</option></select></div><div class="field"><label for="cir-descricao">Descrição</label><input id="cir-descricao" name="descricao" required type="text"></div><div class="field"><label for="cir-tipo">Tipo do procedimento</label><input id="cir-tipo" name="tipo" required type="text"></div><div class="field"><label for="cir-dataHoraPrevista">Início previsto</label><input id="cir-dataHoraPrevista" name="dataHoraPrevista" required type="datetime-local" step="1"></div><div class="field"><label for="cir-dataHoraFimPrevista">Término previsto</label><input id="cir-dataHoraFimPrevista" name="dataHoraFimPrevista" required type="datetime-local" step="1"></div><div class="field"><label for="cir-observacoesPreOperatorias">Observações pré-operatórias</label><textarea id="cir-observacoesPreOperatorias" name="observacoesPreOperatorias"></textarea></div><div class="field"><label for="cir-observacoesPosOperatorias">Observações pós-operatórias</label><textarea id="cir-observacoesPosOperatorias" name="observacoesPosOperatorias"></textarea></div></div><div class="form-actions"><button type="submit">Agendar procedimento</button></div></form></div></details><div class="panel"><h2>Procedimentos</h2><div class="table-scroll"><table><thead><tr><th>Procedimento</th><th>Paciente / cirurgião</th><th>Sala</th><th>Intervalo previsto</th><th>Situação</th><th>Ações</th></tr></thead><tbody id="cir-linhas"></tbody></table></div></div><details id="cir-detalhes" class="form-preview panel"><summary>Dados do procedimento</summary><div id="cir-detalhes-conteudo" class="form-preview-body"></div></details>
     </section>
-    <section id="quartos" class="screen" aria-labelledby="quartos-title" hidden>
-      <div class="page-heading">
-        <div><p class="eyebrow">CUIDADO EM CADA ETAPA</p><h1 id="quartos-title">Quartos</h1><p class="page-description">Consulte a disponibilidade e a ocupação dos quartos.</p></div>
-        <button type="button" disabled>+ Novo quarto</button>
-      </div>
-      <div class="panel">
-        <div class="toolbar">
-          <div class="search"><label for="quartos-search">Buscar em quartos</label><input id="quartos-search" type="search" placeholder="Digite para buscar…" disabled></div>
-          <span class="count">3 registros</span>
-        </div>
-        <div class="table-scroll" role="region" aria-label="Lista de quartos" tabindex="0">
-          <table>
-            <caption hidden>Lista de quartos</caption>
-            <thead><tr><th scope="col">Quarto</th><th scope="col">Andar</th><th scope="col">Ocupação</th><th scope="col">Vagas</th><th scope="col">Situação</th><th scope="col">Ações</th></tr></thead>
-            <tbody>
-              <tr>
-                <td>Quarto 101</td>
-                <td>1</td>
-                <td>1 / 2 leitos</td>
-                <td>1</td>
-                <td><span class="pill">Disponível</span></td>
-                <td><button type="button" class="row-action" disabled>Editar</button></td>
-              </tr>
-              <tr>
-                <td>Quarto 102</td>
-                <td>1</td>
-                <td>0 / 1 leitos</td>
-                <td>1</td>
-                <td><span class="pill">Disponível</span></td>
-                <td><button type="button" class="row-action" disabled>Editar</button></td>
-              </tr>
-              <tr>
-                <td>Quarto 201</td>
-                <td>2</td>
-                <td>0 / 2 leitos</td>
-                <td>0</td>
-                <td><span class="pill neutral">Manutenção</span></td>
-                <td><button type="button" class="row-action" disabled>Editar</button></td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-      <details class="form-preview panel">
-        <summary>Visualizar formulário de quartos</summary>
-        <div class="form-preview-body">
-          <h2>Novo quarto</h2>
-          <p class="form-help">Prévia visual da primeira sprint. Campos e botões sem funcionalidade.</p>
-          <form>
-            <div class="form-grid">
-            <div class="field">
-              <label for="quartos-numero">Número do quarto</label>
-              <input id="quartos-numero" type="text" disabled>
-            </div>
-            <div class="field">
-              <label for="quartos-andar">Andar</label>
-              <input id="quartos-andar" type="number" disabled>
-            </div>
-            <div class="field">
-              <label for="quartos-capacidade">Capacidade máxima</label>
-              <input id="quartos-capacidade" type="number" disabled>
-            </div>
-            <div class="field">
-              <label for="quartos-situacao">Situação</label>
-              <select id="quartos-situacao" disabled><option>Selecione…</option><option>Disponível</option><option>Manutenção</option><option>Interditado</option></select>
-            </div>
-            </div>
-            <div class="form-actions"><button type="button" class="secondary" disabled>Cancelar</button><button type="button" disabled>Salvar registro</button></div>
-          </form>
-        </div>
-      </details>
-      <p class="info">Ocupação e vagas são exemplos estáticos, sem cálculo ou atualização.</p>
+    <section id="atendimentos" class="screen" aria-labelledby="atendimentos-title" hidden>
+      <div class="page-heading"><div><p class="eyebrow">CUIDADO EM CADA ETAPA</p><h1 id="atendimentos-title">Atendimentos integrados</h1></div><button id="atendimentos-atualizar" type="button" class="secondary">Atualizar dados</button></div>
+      <p id="atendimentos-status" class="info" role="status">Selecione Atualizar dados para consultar a API.</p>
+      <div class="panel"><form id="a-filtros"><div class="form-grid"><div class="field"><label for="a-pacienteId">Paciente</label><select id="a-pacienteId" name="pacienteId"><option value="">Todos</option></select></div><div class="field"><label for="a-medicoResponsavelId">Profissional</label><select id="a-medicoResponsavelId" name="medicoResponsavelId"><option value="">Todos</option></select></div><div class="field"><label for="a-modalidade">Modalidade</label><select id="a-modalidade" name="modalidade"><option value="">Todas</option><option value="ROTINA">Rotina</option><option value="ESPECIALIZADA">Especializada</option><option value="EMERGENCIA">Emergência</option><option value="CIRURGIA">Cirurgia</option></select></div><div class="field"><label for="a-situacao">Situação</label><select id="a-situacao" name="situacao"><option value="">Todas</option></select></div></div><div class="form-actions"><button type="submit">Aplicar filtros</button></div></form><button id="a-limpar" type="button" class="secondary">Limpar filtros</button><p id="a-lista-status" class="info" role="status"></p><div class="table-scroll"><table><thead><tr><th>Modalidade / ID</th><th>Paciente</th><th>Profissional</th><th>Início / término</th><th>Situação</th></tr></thead><tbody id="a-linhas"></tbody></table></div></div><div class="panel"><h2>Indicadores integrados</h2><p class="info">Incluem todas as situações, inclusive cancelamentos. Os filtros acima afetam somente a listagem.</p><p id="a-indicadores-status" class="info" role="status"></p><h3>Por modalidade</h3><ul id="a-modalidades"></ul><h3>Por profissional</h3><ul id="a-profissionais"></ul><p><a href="#consultas">Consultar realizadas por período em Consultas</a></p></div>
     </section>
-    <section id="historico" class="screen" aria-labelledby="historico-title" hidden>
-      <div class="page-heading"><div><p class="eyebrow">CUIDADO EM CADA ETAPA</p><h1 id="historico-title">Histórico</h1><p class="page-description">Veja consultas, internações e observações de cada paciente.</p></div></div>
-      <div class="panel">
-        <div class="toolbar"><div class="search history-select"><label for="history-patient">Selecione um paciente</label><select id="history-patient" disabled><option>Ana Clara Martins — 000.000.001-00</option></select></div></div>
-        <div class="history-body">
-          <p class="info">Exemplo fixo de histórico para apresentação da tela.</p>
-          <h2>Ana Clara Martins</h2>
-          <h3 class="history-title">Consultas <span class="badge">1</span></h3>
-          <article class="history-item">
-            <h3>08/10/2026 às 09:00 · Helena Ribeiro</h3>
-            <p><strong>Motivo:</strong> Consulta de rotina</p>
-            <p><strong>Observações médicas:</strong> Acompanhamento periódico registrado na demonstração.</p>
-          </article>
-          <h3 class="history-title">Internações <span class="badge">1</span></h3>
-          <article class="history-item">
-            <h3>Quarto 102 · Alta registrada</h3>
-            <p><strong>Responsável:</strong> Rafael Almeida</p>
-            <p><strong>Entrada:</strong> 12/09/2026 às 08:00 · <strong>Previsão de alta:</strong> 14/09/2026</p>
-            <p><strong>Alta efetiva:</strong> 14/09/2026 às 11:00</p>
-            <p><strong>Observações:</strong> Alta registrada após evolução satisfatória.</p>
-          </article>
-        </div>
-      </div>
-    </section>
-    <footer>MedCare · Projeto acadêmico <span>Dados temporários · Ambiente acadêmico</span></footer>
+    <footer>MedCare · Projeto acadêmico <span>Dados persistidos · Ambiente acadêmico</span></footer>
   </main>
 </body>
 </html>

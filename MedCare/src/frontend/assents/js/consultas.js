@@ -10,7 +10,6 @@
   const acoes = { CONFIRMADA: 'Confirmar', EM_ATENDIMENTO: 'Iniciar atendimento',
     CONCLUIDA: 'Concluir', CANCELADA: 'Cancelar', NAO_COMPARECEU: 'Não compareceu' };
   let ocupado = false;
-  let iniciado = false;
   let filtros = {};
   let emergencias = false;
   let periodo = null;
@@ -182,8 +181,7 @@
   periodo = { dataInicial: $('dataInicial').value, dataFinal: $('dataFinal').value };
   ajustarModalidade();
   function iniciar() {
-    if (window.location.hash !== '#consultas' || iniciado) return;
-    iniciado = true;
+    if (window.location.hash !== '#consultas' || ocupado) return;
     executar(async () => { await carregarCatalogos(); await atualizar(); });
   }
   window.addEventListener('hashchange', iniciar);

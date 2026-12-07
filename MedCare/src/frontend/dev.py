@@ -1,6 +1,7 @@
 """Servidor local estático com proxy restrito. Não usado em produção."""
 import json
 import os
+import re
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -15,8 +16,12 @@ class Handler(SimpleHTTPRequestHandler):
     def encaminhar(self):
         rota = self.path.removeprefix('/api')
         caminho = urlsplit(rota).path
-        if not (caminho == '/consultas' or caminho.startswith('/consultas/')
-                or (self.command == 'GET' and caminho in ('/pacientes', '/profissionais'))):
+        rotas = {
+            'GET': r'/(consultas(?:/[^/]+(?:/[^/]+)?)?|pacientes(?:/[^/]+)?|profissionais|quartos(?:/[^/]+)?|internacoes(?:/[^/]+)?|salas-cirurgicas|procedimentos-cirurgicos(?:/[^/]+)?|atendimentos(?:/indicadores/(?:por-profissional|por-modalidade))?)',
+            'POST': r'/(consultas|pacientes|profissionais|quartos|internacoes|salas-cirurgicas|procedimentos-cirurgicos)',
+            'PATCH': r'/(consultas|internacoes|procedimentos-cirurgicos)/[^/]+/situacao',
+        }
+        if not re.fullmatch(rotas.get(self.command, r'(?!)'), caminho):
             self.send_error(404)
             return
         tamanho = int(self.headers.get('Content-Length', 0))

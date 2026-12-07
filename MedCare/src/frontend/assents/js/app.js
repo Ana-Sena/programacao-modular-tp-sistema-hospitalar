@@ -3,10 +3,12 @@
 (function () {
   'use strict';
 
-  const API = 'http://localhost:8080';
+  const API = window.MEDCARE_API_URL;
+  const core = MedCareHospital;
+  const cliente = core.criarApi(API);
   const screens = document.querySelectorAll('.screen');
   const links = document.querySelectorAll('nav a');
-  const state = { pacientes: [], quartos: [], internacoes: [], profissionais: [], consultas: [], filtroQuartos: 'todos' };
+  const state = { pacientes: [], quartos: [], internacoes: [], profissionais: [], consultas: [], indicadores: null, filtroQuartos: 'todos' };
 
   function escapeHtml(value) {
     return String(value ?? '').replace(/[&<>"']/g, char => ({
@@ -25,13 +27,13 @@
   }
 
   async function requisicao(caminho, opcoes = {}) {
-    const resposta = await fetch(`${API}${caminho}`, {
-      ...opcoes,
-      headers: { 'Content-Type': 'application/json', ...(opcoes.headers || {}) }
-    });
-    const corpo = resposta.status === 204 ? null : await resposta.json().catch(() => null);
-    if (!resposta.ok) throw new Error(corpo?.mensagem || `Falha na API (${resposta.status}).`);
-    return corpo;
+    return cliente.requisitar(caminho, { metodo: opcoes.method || 'GET',
+      dados: opcoes.body ? JSON.parse(opcoes.body) : undefined });
+  }
+
+  function salvar(form, operacao, sucesso) {
+    ++carga; // Uma leitura iniciada antes do envio não deve substituir o formulário em andamento.
+    return core.salvar({ form, operacao, atualizar: carregarDados, mensagem: avisar, sucesso });
   }
 
   function avisar(mensagem, erro = false) {
@@ -112,17 +114,13 @@
     preencher();
     content.querySelector('#form-paciente').addEventListener('submit', async event => {
       event.preventDefault();
-      const dados = Object.fromEntries(new FormData(event.currentTarget));
+      const form = event.currentTarget;
+      const dados = Object.fromEntries(new FormData(form));
       const paciente = { nome: dados.nome, cpf: dados.cpf, dataNascimento: dados.dataNascimento,
         telefone: dados.telefone, email: dados.email,
         endereco: { logradouro: dados.logradouro, numero: dados.numero, complemento: dados.complemento,
           bairro: dados.bairro, cidade: dados.cidade, uf: dados.uf, cep: dados.cep } };
-      try {
-        await requisicao('/pacientes', { method: 'POST', body: JSON.stringify(paciente) });
-        event.currentTarget.reset();
-        await carregarDados();
-        avisar('Paciente cadastrado.');
-      } catch (erro) { mostrarErro('pacientes', erro.message); }
+      await salvar(form, () => requisicao('/pacientes', { method: 'POST', body: JSON.stringify(paciente) }), 'Paciente cadastrado.');
     });
   }
 
@@ -153,7 +151,7 @@
     const selectQuarto = content.querySelector('#i-quarto');
     const disponiveis = state.quartos.filter(q => q.vagasDisponiveis > 0);
     selectQuarto.innerHTML = '<option value="">Selecione</option>' + disponiveis.map(q =>
-      `<option value="${escapeHtml(q.id)}">Quarto ${escapeHtml(q.numero)} · ${q.vagasDisponiveis} vaga(s)</option>`).join('');
+      `<option value="${escapeHtml(q.id)}">Quarto ${escapeHtml(q.numero)} · ${escapeHtml(q.vagasDisponiveis)} vaga(s)</option>`).join('');
     const filtro = content.querySelector('#internacoes-search');
     function preencher() {
       const termo = filtro.value.trim().toLocaleLowerCase('pt-BR');
@@ -179,27 +177,19 @@
     content.querySelector('#internacoes-rows').addEventListener('click', async event => {
       const botao = event.target.closest('[data-alta]');
       if (!botao) return;
-      try {
-        await requisicao(`/internacoes/${encodeURIComponent(botao.dataset.alta)}/situacao`, {
-          method: 'PATCH', body: JSON.stringify({ situacao: 'ALTA', dataEfetivaAlta: new Date().toISOString().slice(0, 10) })
-        });
-        await carregarDados();
-        avisar('Alta registrada e vaga liberada.');
-      } catch (erro) { mostrarErro('internacoes', erro.message); }
+      await salvar(botao.parentElement, () => requisicao(`/internacoes/${encodeURIComponent(botao.dataset.alta)}/situacao`, {
+        method: 'PATCH', body: JSON.stringify({ situacao: 'ALTA', dataEfetivaAlta: core.dataLocal() })
+      }), 'Alta registrada e vaga liberada.');
     });
     content.querySelector('#form-internacao').addEventListener('submit', async event => {
       event.preventDefault();
-      const dados = Object.fromEntries(new FormData(event.currentTarget));
-      try {
-        await requisicao('/internacoes', { method: 'POST', body: JSON.stringify({
-          pacienteId: dados.pacienteId, medicoResponsavelId: dados.medicoResponsavelId,
-          quartoId: dados.quartoId, dataEntrada: dados.dataEntrada,
-          dataPrevistaAlta: dados.dataPrevistaAlta || null, observacoes: dados.observacoes || null
-        }) });
-        event.currentTarget.reset();
-        await carregarDados();
-        avisar('Internação registrada.');
-      } catch (erro) { mostrarErro('internacoes', erro.message); }
+      const form = event.currentTarget;
+      const dados = Object.fromEntries(new FormData(form));
+      await salvar(form, () => requisicao('/internacoes', { method: 'POST', body: JSON.stringify({
+        pacienteId: dados.pacienteId, medicoResponsavelId: dados.medicoResponsavelId,
+        quartoId: dados.quartoId, dataEntrada: dados.dataEntrada,
+        dataPrevistaAlta: dados.dataPrevistaAlta || null, observacoes: dados.observacoes || null
+      }) }), 'Internação registrada.');
     });
   }
 
@@ -226,7 +216,8 @@
           <div class="field"><label for="q-tipo">Tipo</label><select id="q-tipo" name="tipo" required><option value="ENFERMARIA">Enfermaria</option><option value="APARTAMENTO">Apartamento</option><option value="UTI">UTI</option></select></div>
           <div class="field"><label for="q-capacidade">Capacidade máxima</label><input id="q-capacidade" name="capacidadeMaxima" type="number" min="1" value="1" required></div>
         </div><div class="form-actions"><button type="submit">Salvar quarto</button></div></form></div></details>`;
-    let quartosFiltrados = state.quartos;
+    let quartosFiltrados = state.quartos.filter(q => state.filtroQuartos === 'todos'
+      || (state.filtroQuartos === 'disponiveis' ? q.vagasDisponiveis > 0 : q.vagasDisponiveis === 0));
     const filtroTipo = content.querySelector('#quartos-filtro');
     const filtroTexto = content.querySelector('#quartos-search');
     filtroTipo.value = state.filtroQuartos;
@@ -244,8 +235,8 @@
       content.querySelector('#quartos-count').textContent = `${itens.length} registro(s)`;
       content.querySelector('#quartos-rows').innerHTML = itens.length ? itens.map(q => {
         const livre = q.vagasDisponiveis > 0;
-        return `<tr><td>Quarto ${escapeHtml(q.numero)}</td><td>${q.andar}</td><td>${escapeHtml(q.tipo)}</td>
-          <td>${q.ocupacaoAtual} / ${q.capacidadeMaxima}</td><td>${q.vagasDisponiveis}</td>
+        return `<tr><td>Quarto ${escapeHtml(q.numero)}</td><td>${escapeHtml(q.andar)}</td><td>${escapeHtml(q.tipo)}</td>
+          <td>${escapeHtml(q.ocupacaoAtual)} / ${escapeHtml(q.capacidadeMaxima)}</td><td>${escapeHtml(q.vagasDisponiveis)}</td>
           <td><span class="pill ${livre ? '' : 'neutral'}">${livre ? 'Disponível' : 'Ocupado'}</span></td></tr>`;
       }).join('') : '<tr><td class="empty" colspan="6">Nenhum quarto encontrado.</td></tr>';
     }
@@ -259,22 +250,20 @@
       if (individual) capacidadeQuarto.value = '1';
       else capacidadeQuarto.value = '2';
     });
-    requisicao('/quartos/indicadores').then(indicadores => {
+    if (state.indicadores) {
+      const indicadores = state.indicadores;
       content.querySelector('#metric-total').textContent = indicadores.total;
       content.querySelector('#metric-disponiveis').textContent = indicadores.disponiveis;
       content.querySelector('#metric-ocupados').textContent = indicadores.ocupados;
       content.querySelector('#metric-vagas').textContent = indicadores.vagasDisponiveis;
-    }).catch(erro => mostrarErro('quartos', erro.message));
+    } else {
+      ['total', 'disponiveis', 'ocupados', 'vagas'].forEach(id => { content.querySelector(`#metric-${id}`).textContent = '—'; });
+    }
     content.querySelector('#form-quarto').addEventListener('submit', async event => {
       event.preventDefault();
-      const dados = Object.fromEntries(new FormData(event.currentTarget));
-      try {
-        await requisicao('/quartos', { method: 'POST', body: JSON.stringify({ ...dados,
-          andar: Number(dados.andar), capacidadeMaxima: Number(dados.capacidadeMaxima) }) });
-        event.currentTarget.reset();
-        await carregarDados();
-        avisar('Quarto cadastrado.');
-      } catch (erro) { mostrarErro('quartos', erro.message); }
+      const form = event.currentTarget;
+      const dados = Object.fromEntries(new FormData(form));
+      await salvar(form, () => requisicao('/quartos', { method: 'POST', body: JSON.stringify(core.quarto(dados)) }), 'Quarto cadastrado.');
     });
   }
 
@@ -308,24 +297,49 @@
     preencher();
   }
 
-  async function carregarDados() {
-    try {
-      [state.pacientes, state.quartos, state.internacoes, state.profissionais, state.consultas] = await Promise.all([
-        requisicao('/pacientes'), requisicao('/quartos'), requisicao('/internacoes'),
-        requisicao('/profissionais'), requisicao('/consultas')
-      ]);
-      renderizarPacientes(); renderizarInternacoes(); renderizarQuartos(); renderizarHistorico();
-      document.querySelectorAll('[data-abrir]').forEach(botao => {
-        botao.addEventListener('click', () => { document.getElementById(botao.dataset.abrir).open = true; });
-      });
-      document.querySelector('.prototype-note')?.remove();
-    } catch (erro) {
-      avisar(`Não foi possível conectar à API em ${API}: ${erro.message}` , true);
-      renderizarPacientes(); renderizarInternacoes(); renderizarQuartos(); renderizarHistorico();
-    }
+  // A atualização substitui as tabelas, preservando rascunhos de outros formulários.
+  function renderizarDados() {
+    const secoes = ['pacientes', 'internacoes', 'quartos', 'historico'].map(id => document.getElementById(id));
+    const campos = secoes.flatMap(secao => [...secao.querySelectorAll('input[id], select[id], textarea[id]')])
+      .map(campo => ({ id: campo.id, valor: campo.value }));
+    const detalhes = secoes.flatMap(secao => [...secao.querySelectorAll('details[id]')])
+      .map(detalhe => ({ id: detalhe.id, aberto: detalhe.open }));
+    renderizarPacientes(); renderizarInternacoes(); renderizarQuartos(); renderizarHistorico();
+    campos.forEach(({ id, valor }) => { const campo = document.getElementById(id); if (campo) campo.value = valor; });
+    detalhes.forEach(({ id, aberto }) => { document.getElementById(id).open = aberto; });
+    const capacidade = document.getElementById('q-capacidade');
+    capacidade.disabled = document.getElementById('q-tipo').value !== 'ENFERMARIA';
+    if (capacidade.disabled) capacidade.value = '1';
+    ['pacientes-search', 'internacoes-search', 'quartos-search'].forEach(id => document.getElementById(id).dispatchEvent(new Event('input')));
+    document.getElementById('history-patient').dispatchEvent(new Event('change'));
   }
 
-  window.addEventListener('hashchange', atualizarNavegacao);
-  atualizarNavegacao();
-  carregarDados();
+  let carga = 0;
+  async function carregarDados() {
+    const versao = ++carga;
+    const dados = await Promise.all([
+      requisicao('/pacientes'), requisicao('/quartos'), requisicao('/internacoes'),
+      requisicao('/profissionais'), requisicao('/consultas'), requisicao('/quartos/indicadores')
+    ]);
+    if (versao !== carga) return;
+    [state.pacientes, state.quartos, state.internacoes, state.profissionais, state.consultas, state.indicadores] = dados;
+    renderizarDados();
+  }
+
+  document.addEventListener('click', event => {
+    const botao = event.target.closest('[data-abrir]');
+    if (botao) document.getElementById(botao.dataset.abrir).open = true;
+  });
+  function atualizarDados() {
+    if (core.emEnvio()) return;
+    avisar('Carregando dados hospitalares…');
+    carregarDados().then(() => avisar('Dados hospitalares atualizados.'))
+      .catch(erro => avisar(`${erro.message} Dados anteriores mantidos; navegue novamente para tentar atualizar.`, true));
+  }
+  window.addEventListener('hashchange', () => {
+    atualizarNavegacao();
+    if (['#pacientes', '#internacoes', '#quartos', '#historico'].includes(window.location.hash)) atualizarDados();
+  });
+  window.addEventListener('medcare:cadastros', atualizarDados);
+  renderizarDados(); atualizarNavegacao(); atualizarDados();
 })();

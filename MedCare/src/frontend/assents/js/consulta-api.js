@@ -25,6 +25,7 @@
       return conteudo;
     }
     return {
+      requisitar,
       listar: (filtros, emergencias) => requisitar(emergencias ? '/consultas/emergencias' : '/consultas', { parametros: filtros }),
       cadastrar: dados => requisitar('/consultas', { metodo: 'POST', dados }),
       alterar: (id, situacao) => requisitar(`/consultas/${encodeURIComponent(id)}/situacao`, { metodo: 'PATCH', dados: { situacao } }),

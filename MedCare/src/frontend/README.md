@@ -1,8 +1,9 @@
 # MedCare — frontend
 
 HTML, CSS e JavaScript puro, sem dependências ou etapa de build. A navegação por
-hash e os estilos existentes foram preservados. Apenas Consultas e emergências
-estão conectadas nesta etapa; as outras telas continuam demonstrativas.
+hash e os estilos existentes foram preservados. Pacientes, profissionais, consultas,
+emergências, internações, quartos, histórico, salas, cirurgias e atendimentos
+integrados consultam a API, sem dados demonstrativos.
 
 ## Executar localmente
 
@@ -30,7 +31,7 @@ MEDCARE_API_URL=http://127.0.0.1:8081 python3 MedCare/src/frontend/dev.py
 `assents/js/config.js` define a base HTTP do cliente como `/api`. O proxy de
 `dev.py` encaminha esse prefixo à origem local configurada, mantendo a mesma
 origem no navegador, sem mudanças de CORS no backend. Ele escuta somente em
-127.0.0.1:5500 e encaminha consultas e leitura de pacientes/profissionais.
+127.0.0.1:5500 e encaminha as rotas hospitalares GET/POST/PATCH usadas pelas telas.
 É uma ferramenta local, não um servidor de produção. Não abra o HTML via `file://`
 para usar a integração: isso não disponibiliza o proxy.
 
@@ -60,18 +61,41 @@ para usar a integração: isso não disponibiliza o proxy.
   anteriores e informa que não foram atualizados. “Atualizar dados” permite tentar
   novamente e recarregar cadastros, lista e indicadores.
 
-As chamadas HTTP ficam centralizadas em `consulta-api.js`; `consultas.js` controla
-somente a seção `#consultas`. Dados e mensagens são renderizados por `textContent`,
+O transporte HTTP de `consulta-api.js` é compartilhado por `hospital-api.js` e
+`app.js`; todos usam `config.js` (`/api`). `consultas.js` controla somente
+`#consultas`; `hospital.js` controla profissionais, cirurgias/salas e atendimentos. Dados e mensagens são renderizados por `textContent`,
 sem HTML vindo da API. Não se utiliza localStorage ou fonte paralela de registros.
 
 ## Limitações e integração
 
-Todos os registros ainda estão em memória e **serão perdidos ao reiniciar o
-backend**. A configuração do banco continua com Ana. Profissionais e pacientes
-já têm endpoints, mas precisam de cadastros reais na API; suas telas demonstrativas
-não criam esses registros. Especialidade permanece validada pelo backend.
-Cirurgias não compartilham o armazenamento e não estão incluídas. Nenhum contrato
-ou arquivo do backend foi alterado nesta etapa.
+Os módulos são persistidos pelo backend no H2 existente. O frontend não utiliza
+localStorage como banco e não cria dados de exemplo. A presença de registros após
+reinício completo e a execução integrada no navegador serão verificadas na etapa
+final; não foram iniciados servidores ou banco de desenvolvimento nesta etapa.
+
+A seleção de cirurgiões usa `tipo: "cirurgiao"` retornado pela API de profissionais.
+Esse campo foi acrescentado à resposta, preservando os campos anteriores. A categoria
+vem da subclasse reconstruída pelo JDBC; nome ou especialidade não provam habilitação.
+
+## Telas conectadas na etapa 7
+
+- Profissionais: lista as categorias reais e cadastra com nome, registro, tipo e
+  especialidade obrigatória para especialista/cirurgião. Sem edição/exclusão.
+- Cirurgias e salas: cadastro/listagem de salas; agendamento por ID inteiro positivo
+  com paciente, cirurgião habilitado e sala selecionados da API; intervalo previsto,
+  descrição, tipo e observações. Não envia situação nem datas efetivas no cadastro.
+  Consulta os detalhes pelo ID e oferece iniciar/concluir/cancelar conforme a situação.
+- Atendimentos: consulta `/atendimentos`, combinando paciente, profissional,
+  modalidade e situação; as opções de situação acompanham a modalidade. A identidade
+  de uma linha é modalidade + ID. Indicadores por modalidade e profissional vêm
+  dos endpoints integrados, incluindo zeros e todas as situações. Os filtros da
+  listagem não alteram os indicadores. Realizadas por período permanece em Consultas.
+- Quartos/internações: payload explícito de capacidade (UTI/apartamento: 1), alta
+  pela data local, recarga de listas, vagas e indicadores após entrada/alta.
+- Todos os formulários hospitalares capturam suas referências antes do await,
+  bloqueiam envio duplicado e mantêm o preenchimento em rejeições. Se a gravação
+  funcionar e a recarga falhar, a mensagem informa que não se deve repetir o cadastro.
+  Navegar novamente ou usar Atualizar dados consulta a API; rascunhos são preservados.
 
 ## Verificação sem servidores
 
@@ -83,6 +107,8 @@ node --check MedCare/src/frontend/assents/js/app.js
 node --check MedCare/src/frontend/assents/js/config.js
 node --check MedCare/src/frontend/assents/js/consulta-api.js
 node --check MedCare/src/frontend/assents/js/consultas.js
+node --check MedCare/src/frontend/assents/js/hospital-api.js
+node --check MedCare/src/frontend/assents/js/hospital.js
 PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s MedCare/src/frontend/tests -p 'test_*.py'
 ```
 
@@ -92,24 +118,28 @@ atualização da listagem. Os testes Python simulam o transporte do proxy, sem a
 porta ou iniciar backend. Não substituem validação visual e funcional no navegador,
 que não foi executada nesta etapa.
 
-## Roteiro manual
+## Roteiro manual da etapa final
 
-1. Com backend e proxy iniciados por você, disponha de pacientes e profissionais
-   cadastrados na API. Abra Consultas e confira as sugestões de IDs reais.
-2. Cadastre rotina com motivo, início e término; confira sucesso e listagem.
-   Cadastre especializada com a especialidade real do profissional. Teste uma
-   incompatível e confira a mensagem sem registro parcial nem limpeza do formulário.
-3. Tente outro atendimento sobreposto com o mesmo profissional ou paciente:
-   deve aparecer o conflito, mantendo os dados. Teste um consecutivo, permitido.
-4. Combine paciente, profissional e situação; teste um ID válido sem resultados
-   e “Limpar filtros”. Confira que a lista volta a mostrar os registros.
-5. Confirme uma consulta, inicie e conclua. Confira as ações disponíveis em cada
-   etapa. Em outro registro, teste cancelar ou não comparecimento.
-6. Cadastre emergências com prioridades diferentes e entradas distintas. Selecione
-   “Emergências por prioridade” e aplique: confira CRITICA, ALTA, MODERADA, BAIXA
-   e desempates por entrada/ID. Inicie uma emergência diretamente, sem confirmar.
-7. Selecione um período que inclua consultas concluídas, confira realizadas e
-   contagens por modalidade. Teste período invertido, período vazio de resultados
-   e filtro de situação da contagem. Emergências não entram em “realizadas”.
-8. Interrompa a API e tente atualizar: confira erro e preservação dos dados
-   anteriores. Reinicie e atualize: o armazenamento em memória estará vazio.
+Somente quando autorizado a iniciar a API e o proxy:
+
+1. Abra Pacientes, Profissionais e Quartos. Cadastre um paciente, um clínico,
+   especialista e cirurgião. Confira obrigatoriedade de especialidade e mensagens
+   da API. Cadastre UTI/apartamento e enfermaria: confira capacidade 1 e configurável.
+2. Registre internação e alta. Confira lista, histórico, disponibilidade e indicadores;
+   teste a data de alta perto da meia-noite local. Em rejeição, confira formulário mantido.
+3. Cadastre sala e agende cirurgia usando seleções reais, sem digitar UUIDs. Teste
+   início/fim inválidos, ID repetido e conflitos de sala, paciente e cirurgião,
+   inclusive com consultas. Confira mensagens e preenchimento preservado.
+4. Consulte o procedimento, inicie e conclua. Em outros registros, cancele antes
+   e durante o procedimento. Confira ações disponíveis, datas efetivas e listagem.
+5. Cadastre rotina, especializada e emergência em Consultas. Confira seleção de
+   responsáveis, especialidade, prioridade e transições. Verifique realizadas por
+   período e emergências em ordem de prioridade, preservando o fluxo existente.
+6. Em Atendimentos, combine os quatro filtros, limpe e teste busca sem resultados.
+   Confira situações específicas por modalidade e indicadores (incluindo profissional
+   sem registros). Alterne telas após cadastros para conferir atualização dos catálogos.
+7. Interrompa a API e tente salvar/atualizar. Confira erro, rascunhos e dados anteriores
+   preservados. Clique duas vezes em salvar para verificar bloqueio. Reinicie a API
+   e confira persistência real, sem dados demonstrativos ou fallback local.
+8. Confira navegação, rolagem, teclado, campos obrigatórios e layout em desktop e
+   dispositivo estreito. A revisão visual e de execução completa ainda não foi feita.

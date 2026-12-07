@@ -394,3 +394,11 @@ Testes novos e suíte completa, sempre com H2 isolado em memória:
 mvn -o -Dtest=AtendimentosIntegradosTest test
 mvn -o test
 ```
+
+## Categoria profissional para as telas (etapa 7)
+
+As respostas existentes de POST/GET `/profissionais` também incluem `tipo`:
+`clinicoGeral`, `especialista` ou `cirurgiao`. O valor reflete a subclasse
+reconstruída da categoria persistida. Isso permite selecionar cirurgiões habilitados
+na tela sem inferir habilitação pelo nome/especialidade. Os campos anteriores,
+as regras de cadastro, a persistência e o controle de agenda foram preservados.
