@@ -127,3 +127,6 @@ CREATE TABLE IF NOT EXISTS procedimentos_cirurgicos (
         WHEN 'AGENDADO' THEN TRUE WHEN 'EM_ANDAMENTO' THEN TRUE
         WHEN 'CONCLUIDO' THEN TRUE WHEN 'CANCELADO' THEN TRUE ELSE FALSE END)
 );
+
+-- Linha exclusiva da agenda: reaplicação não altera cadastros ou reservas.
+INSERT INTO hospital_lock (id) SELECT 2 WHERE NOT EXISTS (SELECT 1 FROM hospital_lock WHERE id = 2);

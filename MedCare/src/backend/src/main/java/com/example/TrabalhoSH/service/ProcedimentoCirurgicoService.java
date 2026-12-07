@@ -4,7 +4,6 @@ package com.example.TrabalhoSH.service;
 import com.example.TrabalhoSH.dominio.cirurgia.SalaCirurgica;
 import com.example.TrabalhoSH.enums.SituacaoProcedimento;
 import com.example.TrabalhoSH.model.ProcedimentoCirurgico;
-import com.example.TrabalhoSH.api.consulta.ConsultaService;
 import com.example.TrabalhoSH.api.paciente.PacienteService;
 import com.example.TrabalhoSH.model.Cirurgiao;
 import com.example.TrabalhoSH.model.ProfissionalSaude;
@@ -27,18 +26,17 @@ public class ProcedimentoCirurgicoService {
 
     private final JdbcTemplate jdbc;
 
-    private final ConsultaService consultas;
+    private final ControleAgenda agenda;
     private final PacienteService pacientes;
     private final ProfissionalSaudeService profissionais;
 
     public ProcedimentoCirurgicoService(
-            ConsultaService consultas,
             PacienteService pacientes,
             ProfissionalSaudeService profissionais, JdbcTemplate jdbc) {
 
         this.jdbc = jdbc;
 
-        this.consultas = consultas;
+        this.agenda = new ControleAgenda(jdbc);
         this.pacientes = pacientes;
         this.profissionais = profissionais;
     }
@@ -47,7 +45,7 @@ public class ProcedimentoCirurgicoService {
      * Cadastra uma sala cirúrgica.
      */
     @Transactional
-    public synchronized SalaCirurgica cadastrarSala(
+    public SalaCirurgica cadastrarSala(
             SalaCirurgica sala) {
 
         if (sala == null) {
@@ -71,7 +69,7 @@ public class ProcedimentoCirurgicoService {
      * Lista as salas cirúrgicas cadastradas.
      */
     @Transactional(readOnly = true)
-    public synchronized List<SalaCirurgica> listarSalas() {
+    public List<SalaCirurgica> listarSalas() {
         return List.copyOf(jdbc.query("SELECT * FROM salas_cirurgicas ORDER BY ordem_cadastro",
                 (rs, linha) -> new SalaCirurgica(rs.getString("id"), rs.getString("numero"), rs.getInt("andar"))));
     }
@@ -80,7 +78,7 @@ public class ProcedimentoCirurgicoService {
      * Lista os procedimentos cirúrgicos cadastrados.
      */
     @Transactional(readOnly = true)
-    public synchronized List<ProcedimentoCirurgico> listarProcedimentos() {
+    public List<ProcedimentoCirurgico> listarProcedimentos() {
         return List.copyOf(jdbc.query("SELECT * FROM procedimentos_cirurgicos ORDER BY ordem_cadastro", this::mapear));
     }
 
@@ -88,9 +86,11 @@ public class ProcedimentoCirurgicoService {
      * Reserva uma sala para um procedimento cirúrgico.
      */
     @Transactional
-    public synchronized ProcedimentoCirurgico reservarSala(
-            ProcedimentoCirurgico procedimento) {
+    public ProcedimentoCirurgico reservarSala(ProcedimentoCirurgico procedimento) {
+        return agenda.executar(() -> reservarSalaProtegida(procedimento));
+    }
 
+    private ProcedimentoCirurgico reservarSalaProtegida(ProcedimentoCirurgico procedimento) {
         if (procedimento == null) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
@@ -147,13 +147,6 @@ public class ProcedimentoCirurgicoService {
                     "Os horários do procedimento são inválidos.");
         }
 
-        // Verifica conflitos com consultas do mesmo paciente ou cirurgião.
-        consultas.validarDisponibilidadeParaCirurgia(
-                paciente.getId(),
-                cirurgiao.getId(),
-                inicio,
-                fim);
-
         if (jdbc.queryForObject("SELECT COUNT(*) FROM procedimentos_cirurgicos WHERE id = ?",
                 Integer.class, procedimento.getId()) > 0) {
             throw new ResponseStatusException(
@@ -161,10 +154,8 @@ public class ProcedimentoCirurgicoService {
                     "Já existe um procedimento com esse identificador.");
         }
 
-        if (existeConflito(salaCadastrada, inicio, fim)) {
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "A sala cirúrgica já está reservada nesse horário.");
+        if (procedimento.getSituacao() != SituacaoProcedimento.CANCELADO) {
+            agenda.validar(null, paciente.getId(), cirurgiao.getId(), salaCadastrada.getId(), inicio, fim);
         }
 
         procedimento.setSalaCirurgica(salaCadastrada);
@@ -190,7 +181,11 @@ public class ProcedimentoCirurgicoService {
     }
 
     @Transactional
-    public synchronized ProcedimentoCirurgico iniciarProcedimento(int id) {
+    public ProcedimentoCirurgico iniciarProcedimento(int id) {
+        return agenda.executar(() -> iniciarProtegido(id));
+    }
+
+    private ProcedimentoCirurgico iniciarProtegido(int id) {
         var procedimento = obterProcedimento(id);
         procedimento.iniciarProcedimento();
         salvarSituacao(procedimento);
@@ -198,7 +193,11 @@ public class ProcedimentoCirurgicoService {
     }
 
     @Transactional
-    public synchronized ProcedimentoCirurgico concluirProcedimento(int id) {
+    public ProcedimentoCirurgico concluirProcedimento(int id) {
+        return agenda.executar(() -> concluirProtegido(id));
+    }
+
+    private ProcedimentoCirurgico concluirProtegido(int id) {
         var procedimento = obterProcedimento(id);
         procedimento.concluirProcedimento();
         salvarSituacao(procedimento);
@@ -206,7 +205,11 @@ public class ProcedimentoCirurgicoService {
     }
 
     @Transactional
-    public synchronized ProcedimentoCirurgico cancelarProcedimento(int id) {
+    public ProcedimentoCirurgico cancelarProcedimento(int id) {
+        return agenda.executar(() -> cancelarProtegido(id));
+    }
+
+    private ProcedimentoCirurgico cancelarProtegido(int id) {
         var procedimento = obterProcedimento(id);
         procedimento.cancelarProcedimento();
         salvarSituacao(procedimento);
@@ -220,6 +223,12 @@ public class ProcedimentoCirurgicoService {
     }
 
     private void salvarSituacao(ProcedimentoCirurgico procedimento) {
+        if (procedimento.getSituacao() != SituacaoProcedimento.CANCELADO) {
+            agenda.validar(new ControleAgenda.Referencia(ControleAgenda.Modulo.CIRURGIA,
+                    Integer.toString(procedimento.getId())), procedimento.getPaciente().getId(),
+                    procedimento.getCirurgiao().getId(), procedimento.getSalaCirurgica().getId(),
+                    procedimento.getDataHoraPrevista(), procedimento.getDataHoraFimPrevista());
+        }
         // O domínio já validou a transição; um único UPDATE grava situação e datas efetivas.
         jdbc.update("""
                 UPDATE procedimentos_cirurgicos SET situacao = ?, inicio_efetivo = ?, fim_efetivo = ? WHERE id = ?
@@ -243,31 +252,4 @@ public class ProcedimentoCirurgicoService {
                 SituacaoProcedimento.valueOf(rs.getString("situacao")));
     }
 
-    /**
-     * Verifica se existe outro procedimento no mesmo horário e sala.
-     */
-    private boolean existeConflito(
-            SalaCirurgica sala,
-            LocalDateTime novoInicio,
-            LocalDateTime novoFim) {
-
-        return listarProcedimentos().stream().anyMatch(existente -> {
-
-            if (existente.getSituacao() == SituacaoProcedimento.CANCELADO) {
-                return false;
-            }
-
-            if (!existente.getSalaCirurgica().getId()
-                    .equals(sala.getId())) {
-                return false;
-            }
-
-            LocalDateTime inicioExistente = existente.getDataHoraPrevista();
-
-            LocalDateTime fimExistente = existente.getDataHoraFimPrevista();
-
-            return novoInicio.isBefore(fimExistente)
-                    && novoFim.isAfter(inicioExistente);
-        });
-    }
 }

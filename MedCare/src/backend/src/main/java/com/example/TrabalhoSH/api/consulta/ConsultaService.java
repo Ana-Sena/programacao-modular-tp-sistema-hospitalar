@@ -3,6 +3,7 @@ package com.example.TrabalhoSH.api.consulta;
 import com.example.TrabalhoSH.dominio.atendimento.*;
 import com.example.TrabalhoSH.api.paciente.PacienteService;
 import com.example.TrabalhoSH.service.ProfissionalSaudeService;
+import com.example.TrabalhoSH.service.ControleAgenda;
 import com.example.TrabalhoSH.util.ConsultaColecoes;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -28,19 +29,24 @@ import org.springframework.web.server.ResponseStatusException;
 public class ConsultaService {
 
     private final JdbcTemplate jdbc;
+    private final ControleAgenda agenda;
 
     private final PacienteService pacientes;
     private final ProfissionalSaudeService profissionais;
 
     public ConsultaService(PacienteService pacientes, ProfissionalSaudeService profissionais, JdbcTemplate jdbc) {
         this.jdbc = jdbc;
+        this.agenda = new ControleAgenda(jdbc);
         this.pacientes = pacientes;
         this.profissionais = profissionais;
     }
 
-    // O monitor local não substitui a futura proteção da agenda entre módulos/instâncias.
     @Transactional
-    public synchronized ConsultaResposta cadastrar(CadastroConsulta entrada) {
+    public ConsultaResposta cadastrar(CadastroConsulta entrada) {
+        return agenda.executar(() -> cadastrarProtegido(entrada));
+    }
+
+    private ConsultaResposta cadastrarProtegido(CadastroConsulta entrada) {
         if (entrada == null) {
             throw new IllegalArgumentException("Os dados do cadastro são obrigatórios.");
         }
@@ -80,11 +86,11 @@ public class ConsultaService {
         return resposta;
     }
 
-    public synchronized List<ConsultaResposta> listar() {
+    public List<ConsultaResposta> listar() {
         return listar(null, null, null);
     }
 
-    public synchronized List<ConsultaResposta> listar(String pacienteId, String medicoResponsavelId,
+    public List<ConsultaResposta> listar(String pacienteId, String medicoResponsavelId,
             String situacao) {
         // Comparador neutro: a ordenação estável mantém a ordem de inserção da listagem
         // original.
@@ -92,7 +98,7 @@ public class ConsultaService {
                 criterios(pacienteId, medicoResponsavelId, situacao), (a, b) -> 0);
     }
 
-    public synchronized List<ConsultaResposta> listarEmergencias(String pacienteId,
+    public List<ConsultaResposta> listarEmergencias(String pacienteId,
             String medicoResponsavelId, String situacao) {
         Predicate<ConsultaResposta> filtro = criterios(pacienteId, medicoResponsavelId, situacao)
                 .and(atendimento -> atendimento.modalidade() == ModalidadeConsulta.EMERGENCIA);
@@ -106,7 +112,7 @@ public class ConsultaService {
         return ConsultaColecoes.filtrarEOrdenar(respostas(), filtro, ordem);
     }
 
-    public synchronized ConsultasRealizadasResposta contarRealizadas(LocalDate dataInicial, LocalDate dataFinal) {
+    public ConsultasRealizadasResposta contarRealizadas(LocalDate dataInicial, LocalDate dataFinal) {
         if (dataInicial == null || dataFinal == null || dataFinal.isBefore(dataInicial)) {
             throw new IllegalArgumentException(
                     "Informe data inicial e final, com a final igual ou posterior à inicial.");
@@ -122,7 +128,7 @@ public class ConsultaService {
                 ConsultaColecoes.contar(respostas(), realizadas));
     }
 
-    public synchronized List<QuantidadeModalidadeResposta> contarPorModalidade(String situacao) {
+    public List<QuantidadeModalidadeResposta> contarPorModalidade(String situacao) {
         // Sem situação, o predicado aceita todas, inclusive canceladas e não
         // comparecimentos.
         Predicate<ConsultaResposta> filtro = criterios(null, null, situacao);
@@ -173,12 +179,16 @@ public class ConsultaService {
         };
     }
 
-    public synchronized ConsultaResposta buscar(String id) {
+    public ConsultaResposta buscar(String id) {
         return ConsultaResposta.de(id, obter(id));
     }
 
     @Transactional
-    public synchronized ConsultaResposta alterarSituacao(String id, AlteracaoSituacao entrada) {
+    public ConsultaResposta alterarSituacao(String id, AlteracaoSituacao entrada) {
+        return agenda.executar(() -> alterarSituacaoProtegida(id, entrada));
+    }
+
+    private ConsultaResposta alterarSituacaoProtegida(String id, AlteracaoSituacao entrada) {
         Atendimento atendimento = obter(id);
         if (entrada == null) {
             throw new IllegalArgumentException("A nova situação é obrigatória.");
@@ -217,48 +227,19 @@ public class ConsultaService {
     }
 
     private void validarDisponibilidade(String idIgnorado, Consulta consulta) {
-        ValidadorAgendamento.validarIntervalo(consulta.getDataHoraInicio(), consulta.getDataHoraFim());
-        for (var registro : registros()) {
-            if (!registro.id().equals(idIgnorado)
-                    && registro.atendimento() instanceof Consulta outra
-                    && Consulta.ocupaAgenda(outra.getSituacao())) {
-                ValidadorAgendamento.validarConflito(consulta.getDataHoraInicio(), consulta.getDataHoraFim(),
-                        consulta.getPacienteId(), consulta.getMedicoResponsavelId(),
-                        outra.getDataHoraInicio(), outra.getDataHoraFim(),
-                        outra.getPacienteId(), outra.getMedicoResponsavelId());
-            }
-        }
+        agenda.validar(idIgnorado == null ? null : new ControleAgenda.Referencia(ControleAgenda.Modulo.CONSULTA, idIgnorado),
+                consulta.getPacienteId(), consulta.getMedicoResponsavelId(), null,
+                consulta.getDataHoraInicio(), consulta.getDataHoraFim());
     }
 
-    /**
-     * Verifica se uma cirurgia pode ser agendada sem conflitar
-     * com consultas já registradas para o mesmo paciente ou profissional.
-     */
-    public synchronized void validarDisponibilidadeParaCirurgia(
-            String pacienteId,
-            String profissionalId,
-            LocalDateTime inicio,
-            LocalDateTime fim) {
-
-        ValidadorAgendamento.validarIntervalo(inicio, fim);
-
-        for (var registro : registros()) {
-            Atendimento atendimento = registro.atendimento();
-
-            if (atendimento instanceof Consulta consulta
-                    && Consulta.ocupaAgenda(consulta.getSituacao())) {
-
-                ValidadorAgendamento.validarConflito(
-                        inicio,
-                        fim,
-                        pacienteId,
-                        profissionalId,
-                        consulta.getDataHoraInicio(),
-                        consulta.getDataHoraFim(),
-                        consulta.getPacienteId(),
-                        consulta.getMedicoResponsavelId());
-            }
-        }
+    /** Consulta pontual; somente a operação de cadastro mantém o bloqueio até gravar a reserva. */
+    @Transactional
+    public void validarDisponibilidadeParaCirurgia(String pacienteId, String profissionalId,
+            LocalDateTime inicio, LocalDateTime fim) {
+        agenda.executar(() -> {
+            agenda.validar(null, pacienteId, profissionalId, null, inicio, fim);
+            return null;
+        });
     }
 
     private Atendimento obter(String id) {

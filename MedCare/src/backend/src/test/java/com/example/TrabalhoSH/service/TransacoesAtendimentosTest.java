@@ -58,7 +58,7 @@ class TransacoesAtendimentosTest {
         cirurgias.reservarSala(procedimento());
         jdbc.execute("ALTER TABLE procedimentos_cirurgicos ADD CONSTRAINT teste_recusa_inicio CHECK (situacao <> 'EM_ANDAMENTO')");
         assertThrows(DataAccessException.class, () -> cirurgias.iniciarProcedimento(1));
-        var novaInstancia = new ProcedimentoCirurgicoService(consultas, pacientes, profissionais, new JdbcTemplate(jdbc.getDataSource()));
+        var novaInstancia = new ProcedimentoCirurgicoService(pacientes, profissionais, new JdbcTemplate(jdbc.getDataSource()));
         var recuperado = novaInstancia.listarProcedimentos().get(0);
         assertEquals(SituacaoProcedimento.AGENDADO, recuperado.getSituacao());
         assertNull(recuperado.getDataHoraInicio());

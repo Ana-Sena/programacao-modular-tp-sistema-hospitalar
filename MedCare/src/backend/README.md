@@ -102,8 +102,8 @@ Os testes usam H2 em memória exclusivo e o mesmo `schema.sql`, verificando leit
 por novas instâncias, categorias, campos, associações e reaplicação do schema.
 Isso não substitui uma verificação de reinício completo da aplicação, ainda pendente.
 
-A persistência de consultas, emergências e procedimentos foi acrescentada na etapa 3,
-descrita abaixo. Conflitos cruzados e atomicidade da agenda continuam pendentes.
+A persistência de consultas, emergências e procedimentos foi acrescentada na etapa 3.
+O controle compartilhado de conflitos foi integrado na etapa 4, descrita abaixo.
 
 
 ## Persistência de atendimentos e procedimentos (Sprint 3, etapa 3)
@@ -136,8 +136,48 @@ rejeições sem alteração parcial, rollback, reaplicação do schema e amplia�
 base da etapa 2 preenchida (fixture `src/test/resources/schema-etapa2.sql`).
 Reinício completo da aplicação com banco em arquivo não foi executado.
 
-Pendências para a próxima etapa: consultas novas ainda não consultam cirurgias;
-conflitos de paciente/cirurgião entre cirurgias em salas diferentes não estão cobertos.
-A validação e gravação precisam de proteção comum contra requisições concorrentes,
-inclusive entre instâncias e durante alterações de situação. `@Transactional` e
-monitores locais, isoladamente, não resolvem essa agenda compartilhada.
+As limitações de conflitos cruzados e atomicidade desta etapa foram tratadas na
+etapa 4. Emergências continuam sem intervalo de ocupação definido.
+
+
+## Agenda compartilhada e operações atômicas (Sprint 3, etapa 4)
+
+`ControleAgenda` consulta as duas tabelas diretamente, sem dependência entre os
+serviços de consultas e cirurgias. Reutiliza `ValidadorAgendamento` para conflitos
+de paciente/profissional entre consultas, entre consulta e cirurgia em qualquer
+ordem, e entre cirurgias, inclusive em salas diferentes. A sala também é verificada.
+Os intervalos são `[início, fim)`, permitindo horários consecutivos.
+
+Consultas CANCELADA/NAO_COMPARECEU e cirurgias CANCELADO liberam o intervalo.
+Todas as outras situações, inclusive concluídas, continuam ocupando seu intervalo
+registrado. Ao revalidar um registro, somente a combinação de módulo e ID é ignorada;
+o ID textual de consulta `1` não é o mesmo registro que a cirurgia de ID inteiro `1`.
+
+O padrão de bloqueio das internações foi reaproveitado em uma linha separada de
+`hospital_lock`: ID 1 permanece para internações; ID 2 é exclusivo da agenda.
+A inicialização insere a linha 2 somente se estiver ausente, sem apagar dados.
+Cada cadastro e alteração de situação entra em `TransactionTemplate` e adquire
+`SELECT ... FOR UPDATE` antes de carregar o estado ou consultar disponibilidade.
+A gravação usa a mesma conexão transacional. A linha permanece bloqueada até o
+commit/rollback, inclusive quando o método participa de uma transação externa.
+Isso também protege instâncias dos serviços construídas diretamente, sem proxy.
+
+O isolamento efetivo deve ser READ_COMMITTED (padrão do H2 utilizado): outro nível
+é recusado para evitar leituras de uma fotografia anterior à aquisição do bloqueio.
+Falhas não fazem retry automático nem permitem continuar gravando. Conflitos de
+paciente/profissional usam `AtendimentoIndisponivelException`; sala ocupada mantém
+seu erro 409. Timeout/conflito de bloqueio recebe mensagem genérica 409, sem SQL.
+Não há bloqueio estático nem dependência de `synchronized` para garantir a agenda.
+
+Limites: uma única linha serializa todas as gravações da agenda, mesmo de recursos
+distintos, favorecendo simplicidade em vez de maior paralelismo. Emergências entram
+na proteção transacional para evitar sobrescrita de situação, mas não são comparadas
+como ocupações: não há duração, agendamento ou término obrigatório. Portanto, sua
+ocupação real de pacientes/profissionais não é modelada por este controle.
+Gravações diretas por SQL que contornem os serviços não participam deste protocolo.
+
+Os testes em H2 isolado usam instâncias diferentes, conexões independentes,
+`CountDownLatch` e esperas limitadas, sem sleep. Verificam disputas de recursos,
+transições incompatíveis, estados após commit/rollback, retenção do bloqueio de uma
+transação externa e mensagem de timeout. Nenhum servidor externo ou banco de
+desenvolvimento é necessário.

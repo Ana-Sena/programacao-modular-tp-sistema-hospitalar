@@ -52,7 +52,7 @@ class PersistenciaAssociacoesTest {
                 paciente.id(), profissional.getId(), null, null, "Cardiologia", null, dia.atTime(9, 0)));
         assertEquals(profissional.getId(), consulta.medicoResponsavelId());
         cirurgias().cadastrarSala(new SalaCirurgica("s1", "101", 1));
-        var cirurgias = new ProcedimentoCirurgicoService(consultas, pacientes, profissionais, new JdbcTemplate(jdbc.getDataSource()));
+        var cirurgias = new ProcedimentoCirurgicoService(pacientes, profissionais, new JdbcTemplate(jdbc.getDataSource()));
         var procedimento = new ProcedimentoCirurgico(1, pacientes.obter(paciente.id()),
                 (Cirurgiao) profissionais.obter(profissional.getId()), "Cirurgia", "Cardiologia", null, null,
                 dia.atTime(10, 0), null, null, new SalaCirurgica("s1", "Dado não cadastrado", 9), dia.atTime(11, 0));
@@ -74,7 +74,7 @@ class PersistenciaAssociacoesTest {
         var jdbcNovo = new JdbcTemplate(jdbc.getDataSource());
         var pacientes = new PacienteService(jdbcNovo);
         var profissionais = new ProfissionalSaudeService(jdbcNovo);
-        return new ProcedimentoCirurgicoService(new ConsultaService(pacientes, profissionais, jdbcNovo), pacientes, profissionais, jdbcNovo);
+        return new ProcedimentoCirurgicoService(pacientes, profissionais, jdbcNovo);
     }
 
     private ProfissionalSaudeRequest profissional(String tipo) {

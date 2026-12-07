@@ -4,7 +4,6 @@ package com.example.TrabalhoSH.service;
 import com.example.TrabalhoSH.dominio.cirurgia.SalaCirurgica;
 import com.example.TrabalhoSH.model.ProcedimentoCirurgico;
 import com.example.TrabalhoSH.model.Cirurgiao;
-import com.example.TrabalhoSH.api.consulta.ConsultaService;
 import com.example.TrabalhoSH.api.paciente.CadastroPaciente;
 import com.example.TrabalhoSH.api.paciente.PacienteService;
 import com.example.TrabalhoSH.controller.ProfissionalSaudeRequest;
@@ -43,8 +42,7 @@ class ProcedimentoCirurgicoServiceTest {
         var jdbc = new JdbcTemplate(banco);
         pacientes = new PacienteService(jdbc);
         profissionais = new ProfissionalSaudeService(jdbc);
-        var consultas = new ConsultaService(pacientes, profissionais, jdbc);
-        service = new ProcedimentoCirurgicoService(consultas, pacientes, profissionais, jdbc);
+        service = new ProcedimentoCirurgicoService(pacientes, profissionais, jdbc);
 
         sala1 = new SalaCirurgica("1", "101", 1);
         sala2 = new SalaCirurgica("2", "102", 1);

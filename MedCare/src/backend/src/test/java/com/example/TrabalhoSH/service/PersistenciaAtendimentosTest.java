@@ -256,7 +256,7 @@ class PersistenciaAtendimentosTest {
 
     private ProcedimentoCirurgicoService cirurgias() {
         var novoJdbc = new JdbcTemplate(banco);
-        return new ProcedimentoCirurgicoService(consultas(), new PacienteService(novoJdbc),
+        return new ProcedimentoCirurgicoService(new PacienteService(novoJdbc),
                 new ProfissionalSaudeService(novoJdbc), novoJdbc);
     }
 }

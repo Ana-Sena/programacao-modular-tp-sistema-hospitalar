@@ -44,7 +44,7 @@ class CompatibilidadeSchemaTest {
             var profissional = profissionais.cadastrar(entrada);
             var quarto = quartos.cadastrar(new CadastroQuarto("101", 1, TipoQuarto.UTI, 1));
             var consultas = new ConsultaService(pacientes, profissionais, jdbc);
-            var cirurgias = new ProcedimentoCirurgicoService(consultas, pacientes, profissionais, jdbc);
+            var cirurgias = new ProcedimentoCirurgicoService(pacientes, profissionais, jdbc);
             cirurgias.cadastrarSala(new SalaCirurgica("s1", "101", 1));
             var internacoes = new InternacaoService(jdbc, pacientes, quartos, profissionais);
             var internacao = new TransactionTemplate(new DataSourceTransactionManager(banco)).execute(status ->
