@@ -1,6 +1,7 @@
 package com.example.TrabalhoSH.api.hospital;
 
 import com.example.TrabalhoSH.api.internacao.InternacaoController;
+import com.example.TrabalhoSH.api.atendimento.AtendimentoController;
 import com.example.TrabalhoSH.api.cirurgia.ProcedimentoCirurgicoController;
 import com.example.TrabalhoSH.api.cirurgia.SalaCirurgicaController;
 import com.example.TrabalhoSH.controller.ProfissionalSaudeController;
@@ -17,7 +18,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.server.ResponseStatusException;
 
 /** Tratamento dos módulos hospitalares; consultas possuem advice separado. */
-@RestControllerAdvice(assignableTypes = {PacienteController.class, InternacaoController.class, QuartoController.class, ProfissionalSaudeController.class, ProcedimentoCirurgicoController.class, SalaCirurgicaController.class})
+@RestControllerAdvice(assignableTypes = {PacienteController.class, InternacaoController.class, QuartoController.class, ProfissionalSaudeController.class, ProcedimentoCirurgicoController.class, SalaCirurgicaController.class, AtendimentoController.class})
 public class HospitalErros {
 
     public record Erro(String mensagem) { }

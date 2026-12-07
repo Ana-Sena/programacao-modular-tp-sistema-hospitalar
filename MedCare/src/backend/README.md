@@ -286,3 +286,111 @@ As fixtures antigas passaram a fornecer nome e registro profissional válidos.
 O teste de campos opcionais continua verificando especialidade do clínico,
 telefone e e-mail nulos; nome e registro agora verificam os valores obrigatórios.
 A configuração do banco normal e o schema não foram modificados nesta etapa.
+
+## Filtros e indicadores integrados (Sprint 3, etapa 6)
+
+| Método | Caminho | Parâmetros opcionais |
+| --- | --- | --- |
+| GET | `/atendimentos` | `pacienteId`, `medicoResponsavelId`, `situacao`, `modalidade` |
+| GET | `/atendimentos/indicadores/por-profissional` | Nenhum |
+| GET | `/atendimentos/indicadores/por-modalidade` | `situacao` |
+
+Todas as rotas retornam 200. Filtros inválidos retornam 400 no formato
+`{"mensagem":"..."}`. Filtros válidos sem resultados retornam `[]` na listagem.
+IDs inexistentes são buscas válidas; não exigem um cadastro correspondente para
+filtrar. IDs vazios ou numéricos não positivos são inválidos, reutilizando a
+validação existente. UUIDs são comparados como texto, nunca convertidos em números.
+
+Exemplos de busca (substitua os IDs pelos cadastros reais):
+
+```text
+GET /atendimentos?pacienteId=b5b3eb5c-654c-4caf-984d-8afbb8d7f315
+GET /atendimentos?medicoResponsavelId=c40d99fa-6efe-4789-9d07-952713dba4fa&situacao=AGENDADO&modalidade=CIRURGIA
+GET /atendimentos?modalidade=EMERGENCIA&situacao=AGUARDANDO_AVALIACAO
+```
+
+Resposta de uma cirurgia agendada:
+
+```json
+[{
+  "id":1,
+  "modalidade":"CIRURGIA",
+  "pacienteId":"b5b3eb5c-654c-4caf-984d-8afbb8d7f315",
+  "medicoResponsavelId":"c40d99fa-6efe-4789-9d07-952713dba4fa",
+  "dataHoraInicio":"2026-12-10T08:00:00",
+  "dataHoraFim":"2026-12-10T10:00:00",
+  "situacao":"AGENDADO"
+}]
+```
+
+O ID mantém o valor e o tipo do módulo: String nas consultas/emergências e inteiro
+nas cirurgias. A chave do registro é **(modalidade, id)**, não somente o ID.
+Não se eliminam atendimentos por nome ou por igualdade de IDs entre tabelas.
+A listagem traz primeiro consultas/emergências na ordem de cadastro, depois
+cirurgias na ordem de cadastro. Não é uma ordenação global por data ou prioridade;
+a ordenação clínica existente de `/consultas/emergencias` permanece disponível.
+
+`dataHoraInicio`/`dataHoraFim` representam o intervalo previsto das consultas e
+cirurgias, não as datas efetivas cirúrgicas. Na emergência, o início representa
+a entrada registrada e o fim é null, sem duração inventada. Os horários são locais,
+sem fuso, preservando a precisão armazenada. Paciente e profissional são seus IDs.
+
+Os filtros combinam-se com AND. Modalidades e situações usam os nomes exatos:
+
+| Modalidade | Situações aceitas |
+| --- | --- |
+| ROTINA / ESPECIALIZADA | AGENDADA, CONFIRMADA, EM_ATENDIMENTO, CONCLUIDA, CANCELADA, NAO_COMPARECEU |
+| EMERGENCIA | AGUARDANDO_AVALIACAO, EM_ATENDIMENTO, CONCLUIDA |
+| CIRURGIA | AGENDADO, EM_ANDAMENTO, CONCLUIDO, CANCELADO |
+
+Sem modalidade, `situacao` pode ser qualquer nome da tabela e compara-se literalmente.
+Por exemplo, CONCLUIDA seleciona consultas/emergências; CONCLUIDO seleciona cirurgias.
+Com modalidade, uma situação incompatível retorna 400, mesmo sem registros no banco.
+
+O indicador por profissional conta **todos os registros, de todas as situações**,
+inclusive cancelados, não comparecimentos e concluídos. Inclui as quatro modalidades,
+uma vez por atendimento, e todos os profissionais cadastrados, com zero quando
+necessário. Agrupa por ID, nunca por nome, mantendo a ordem de cadastro profissional:
+
+```json
+[
+  {"profissionalId":"c40d99fa-6efe-4789-9d07-952713dba4fa","nome":"Helena","quantidade":4},
+  {"profissionalId":"d26f907a-8224-4e49-b2c2-6431fb7d8564","nome":"Helena","quantidade":0}
+]
+```
+
+O indicador integrado por modalidade também conta todas as situações por padrão;
+`?situacao=CONCLUIDO`, por exemplo, conta somente cirurgias concluídas e retorna zero
+para as outras modalidades. Sempre retorna as quatro modalidades nesta ordem:
+
+```json
+[
+  {"modalidade":"ROTINA","quantidade":1},
+  {"modalidade":"ESPECIALIZADA","quantidade":1},
+  {"modalidade":"EMERGENCIA","quantidade":1},
+  {"modalidade":"CIRURGIA","quantidade":0}
+]
+```
+
+Cada relatório usa um único SELECT no H2: UNION ALL para reunir os módulos e,
+no relatório profissional, LEFT JOIN com o cadastro na mesma instrução. Assim,
+não há leituras separadas de tabelas em instantes diferentes compondo um relatório.
+Os DTOs são processados por `ConsultaColecoes`: Predicate combina critérios e
+Function agrupa por modalidade ou ID profissional. São resultados locais e
+imutáveis, sem cache, mapas de armazenamento ou alteração das coleções originais.
+Nenhuma escrita ou bloqueio novo de agenda foi introduzido.
+
+`IndicadorProfissionalService.contarProcedimentosPorProfissional` agora recebe
+String, corrigindo a assinatura Long incompatível com os IDs persistidos.
+O serviço recebe JdbcTemplate para produzir o novo relatório persistido.
+`/consultas`, seus DTOs e seus indicadores permanecem inalterados: por modalidade
+continua retornando três modalidades; realizadas por período continua contando
+somente ROTINA/ESPECIALIZADA concluídas pela data registrada, com limites inclusivos.
+Não inclui emergências ou cirurgias.
+
+Testes novos e suíte completa, sempre com H2 isolado em memória:
+
+```sh
+mvn -o -Dtest=AtendimentosIntegradosTest test
+mvn -o test
+```
