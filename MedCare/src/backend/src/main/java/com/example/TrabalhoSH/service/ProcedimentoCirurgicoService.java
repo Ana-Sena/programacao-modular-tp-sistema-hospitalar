@@ -16,13 +16,16 @@ import java.util.List;
 import java.util.Map;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class ProcedimentoCirurgicoService {
 
-    private final Map<String, SalaCirurgica> salas = new LinkedHashMap<>();
+    private final JdbcTemplate jdbc;
 
     private final Map<Integer, ProcedimentoCirurgico> procedimentos = new LinkedHashMap<>();
 
@@ -33,7 +36,9 @@ public class ProcedimentoCirurgicoService {
     public ProcedimentoCirurgicoService(
             ConsultaService consultas,
             PacienteService pacientes,
-            ProfissionalSaudeService profissionais) {
+            ProfissionalSaudeService profissionais, JdbcTemplate jdbc) {
+
+        this.jdbc = jdbc;
 
         this.consultas = consultas;
         this.pacientes = pacientes;
@@ -43,6 +48,7 @@ public class ProcedimentoCirurgicoService {
     /**
      * Cadastra uma sala cirúrgica.
      */
+    @Transactional
     public synchronized SalaCirurgica cadastrarSala(
             SalaCirurgica sala) {
 
@@ -52,13 +58,13 @@ public class ProcedimentoCirurgicoService {
                     "A sala cirúrgica é obrigatória.");
         }
 
-        if (salas.containsKey(sala.getId())) {
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "Já existe uma sala com esse identificador.");
+        try {
+            jdbc.update("INSERT INTO salas_cirurgicas (id, numero, andar) VALUES (?, ?, ?)",
+                    sala.getId(), sala.getNumero(), sala.getAndar());
+        } catch (DuplicateKeyException erro) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Já existe uma sala com esse identificador.", erro);
         }
-
-        salas.put(sala.getId(), sala);
 
         return sala;
     }
@@ -66,8 +72,10 @@ public class ProcedimentoCirurgicoService {
     /**
      * Lista as salas cirúrgicas cadastradas.
      */
+    @Transactional(readOnly = true)
     public synchronized List<SalaCirurgica> listarSalas() {
-        return List.copyOf(salas.values());
+        return List.copyOf(jdbc.query("SELECT * FROM salas_cirurgicas ORDER BY ordem_cadastro",
+                (rs, linha) -> new SalaCirurgica(rs.getString("id"), rs.getString("numero"), rs.getInt("andar"))));
     }
 
     /**
@@ -120,7 +128,9 @@ public class ProcedimentoCirurgicoService {
                     "É necessário informar uma sala cirúrgica.");
         }
 
-        SalaCirurgica salaCadastrada = salas.get(salaSolicitada.getId());
+        SalaCirurgica salaCadastrada = jdbc.query("SELECT * FROM salas_cirurgicas WHERE id = ?",
+                (rs, linha) -> new SalaCirurgica(rs.getString("id"), rs.getString("numero"), rs.getInt("andar")),
+                salaSolicitada.getId()).stream().findFirst().orElse(null);
 
         if (salaCadastrada == null) {
             throw new ResponseStatusException(

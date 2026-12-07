@@ -6,6 +6,10 @@ public class ClinicoGeral extends ProfissionalSaude {
         super();
     }
 
+    public ClinicoGeral(String id) {
+        super(id);
+    }
+
     public ClinicoGeral(String nome, String registroProfissional, String telefone, String email) {
         super(nome, registroProfissional, "Clínico Geral", telefone, email);
     }

@@ -51,7 +51,7 @@ class ConsultaApiTest {
         jdbc.update("DELETE FROM internacoes");
         jdbc.update("DELETE FROM quartos");
         jdbc.update("DELETE FROM pacientes");
-        profissionais = new ProfissionalSaudeService();
+        profissionais = new ProfissionalSaudeService(jdbc);
         medicoId = cadastrarMedico(profissionais);
         pacienteId = pacientes.cadastrar(new CadastroPaciente("Ana", "52998224725", LocalDate.of(2000, 1, 1),
                 "31999999999", "ana@exemplo.com", new Endereco("Rua A", "10", null,
@@ -133,10 +133,10 @@ class ConsultaApiTest {
         String id = cadastrar(ESPECIALIZADA.replace("m1", medico).replace("Cardiologia", "Ortopedia"));
         alterar(id, "CONFIRMADA", 200);
         // O início consulta novamente o cadastro, sem usar a especialidade enviada pelo cliente.
-        profissionais.obter(medico).setEspecialidade("Cardiologia");
+        jdbc.update("UPDATE profissionais SET especialidade = ? WHERE id = ?", "Cardiologia", medico);
         alterar(id, "EM_ATENDIMENTO", 400);
         assertEquals("CONFIRMADA", service.buscar(id).situacao());
-        profissionais.obter(medico).setEspecialidade("Ortopedia");
+        jdbc.update("UPDATE profissionais SET especialidade = ? WHERE id = ?", "Ortopedia", medico);
         alterar(id, "EM_ATENDIMENTO", 200);
     }
 

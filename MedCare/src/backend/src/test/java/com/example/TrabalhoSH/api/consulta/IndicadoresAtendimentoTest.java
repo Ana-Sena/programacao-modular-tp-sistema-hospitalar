@@ -33,7 +33,7 @@ class IndicadoresAtendimentoTest {
         var jdbc = new JdbcTemplate(banco);
         var pacientes = new PacienteService(jdbc);
 
-        var profissionais = new ProfissionalSaudeService();
+        var profissionais = new ProfissionalSaudeService(jdbc);
 
         p1 = paciente(pacientes, "52998224725");
         p2 = paciente(pacientes, "11144477735");

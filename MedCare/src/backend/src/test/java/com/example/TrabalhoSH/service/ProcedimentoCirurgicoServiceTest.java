@@ -40,10 +40,11 @@ class ProcedimentoCirurgicoServiceTest {
                 .setType(EmbeddedDatabaseType.H2)
                 .addScript("schema.sql")
                 .build();
-        pacientes = new PacienteService(new JdbcTemplate(banco));
-        profissionais = new ProfissionalSaudeService();
+        var jdbc = new JdbcTemplate(banco);
+        pacientes = new PacienteService(jdbc);
+        profissionais = new ProfissionalSaudeService(jdbc);
         var consultas = new ConsultaService(pacientes, profissionais);
-        service = new ProcedimentoCirurgicoService(consultas, pacientes, profissionais);
+        service = new ProcedimentoCirurgicoService(consultas, pacientes, profissionais, jdbc);
 
         sala1 = new SalaCirurgica("1", "101", 1);
         sala2 = new SalaCirurgica("2", "102", 1);

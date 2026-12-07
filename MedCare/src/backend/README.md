@@ -1,7 +1,7 @@
 # MedCare — Backend
 
 API em Java 21 e Spring Boot para pacientes, quartos, internações, consultas e
-profissionais. Os módulos de pacientes, quartos e internações usam H2 com arquivo
+profissionais. Os módulos de pacientes, quartos, internações, profissionais e salas cirúrgicas usam H2 com arquivo
 local; o banco conserva os registros depois que a aplicação é encerrada.
 
 ## Executar
@@ -74,6 +74,35 @@ Erros da API usam o formato `{"mensagem":"..."}`.
 - A tela de quartos consome filtros funcionais para quartos com vagas e lotados, e
   apresenta indicadores de ocupação calculados pelo backend.
 
-Consultas e profissionais ainda mantêm seus registros em memória nesta etapa. O
+Consultas, emergências e procedimentos cirúrgicos ainda mantêm seus registros em memória nesta etapa. O
 histórico da tela mostra as consultas disponíveis na sessão atual e o histórico
 persistente de internações.
+
+## Persistência de profissionais e salas (Sprint 3, etapa 2)
+
+`profissionais` armazena ID, categoria, nome, registro profissional, especialidade,
+telefone e e-mail. A categoria (`CLINICO_GERAL`, `ESPECIALISTA`, `CIRURGIAO`)
+reconstrói a subclasse correta, inclusive a habilitação usada pelas cirurgias.
+Os atributos opcionais continuam aceitando os valores admitidos pelo serviço.
+`salas_cirurgicas` armazena ID, número e andar. Ambas as tabelas têm uma sequência
+interna de cadastro para preservar a ordem das listagens; ela não substitui os IDs.
+
+Profissionais continuam usando UUID em `String`; salas preservam o ID textual
+fornecido. Consultas e internações usam esse mesmo ID profissional; procedimentos
+associam o objeto recuperado, sem conversão numérica ou criação de outro cadastro.
+A reconstrução mantém o ID original. Alterar um objeto retornado não grava no banco;
+não foi acrescentada uma operação de atualização nesta etapa.
+
+O schema usa `CREATE TABLE IF NOT EXISTS`, sem apagar ou substituir cadastros.
+Não há exclusão em cascata nem migração dos antigos mapas. Internações antigas que
+referenciem profissionais perdidos antes desta implementação não são reparadas
+automaticamente; não se criam profissionais fictícios para satisfazer associações.
+
+Os testes usam H2 em memória exclusivo e o mesmo `schema.sql`, verificando leitura
+por novas instâncias, categorias, campos, associações e reaplicação do schema.
+Isso não substitui uma verificação de reinício completo da aplicação, ainda pendente.
+
+Próxima etapa: persistir consultas, emergências e procedimentos, seus estados e
+intervalos e suas associações aos IDs existentes. Reservas cirúrgicas ainda dependem
+dos procedimentos em memória e são perdidas com eles; persistir a sala não persiste
+sua agenda. Conflitos cruzados e atomicidade da agenda permanecem fora desta etapa.

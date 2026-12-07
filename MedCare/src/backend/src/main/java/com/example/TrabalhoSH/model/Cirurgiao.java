@@ -6,6 +6,10 @@ public class Cirurgiao extends ProfissionalSaude {
         super();
     }
 
+    public Cirurgiao(String id) {
+        super(id);
+    }
+
     public Cirurgiao(String nome, String registroProfissional,
                      String especialidade, String telefone, String email) {
 

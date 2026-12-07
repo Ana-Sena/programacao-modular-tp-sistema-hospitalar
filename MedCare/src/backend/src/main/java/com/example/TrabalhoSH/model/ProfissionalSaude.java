@@ -2,7 +2,7 @@ package com.example.TrabalhoSH.model;
 
 public abstract class ProfissionalSaude {
 
-    private final String id = java.util.UUID.randomUUID().toString();
+    private final String id;
     private String nome;
     private String registroProfissional;
     private String especialidade;
@@ -10,10 +10,17 @@ public abstract class ProfissionalSaude {
     private String email;
 
     public ProfissionalSaude() {
+        this(java.util.UUID.randomUUID().toString());
+    }
+
+    /** Reconstrói a identidade persistida sem gerar outro cadastro. */
+    protected ProfissionalSaude(String id) {
+        this.id = java.util.Objects.requireNonNull(id);
     }
 
     public ProfissionalSaude(String nome, String registroProfissional,
                              String especialidade, String telefone, String email) {
+        this();
         this.nome = nome;
         this.registroProfissional = registroProfissional;
         this.especialidade = especialidade;

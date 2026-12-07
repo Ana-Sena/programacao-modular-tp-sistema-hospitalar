@@ -8,6 +8,11 @@ import com.example.TrabalhoSH.model.Especialista;
 import com.example.TrabalhoSH.model.ProfissionalSaude;
 
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.AfterEach;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.embedded.EmbeddedDatabase;
+import org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseBuilder;
+import org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseType;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -16,13 +21,16 @@ import static org.junit.jupiter.api.Assertions.*;
 class ProfissionalSaudeServiceTest {
 
     private ProfissionalSaudeService service;
+    private EmbeddedDatabase banco;
     private Especialista especialista;
     private Cirurgiao cirurgiao;
     private ClinicoGeral clinicoGeral;
 
     @BeforeEach
     void configurar() {
-        service = new ProfissionalSaudeService();
+        banco = new EmbeddedDatabaseBuilder().generateUniqueName(true)
+                .setType(EmbeddedDatabaseType.H2).addScript("schema.sql").build();
+        service = new ProfissionalSaudeService(new JdbcTemplate(banco));
 
         especialista = new Especialista(
                 "Ana",
@@ -46,6 +54,11 @@ class ProfissionalSaudeServiceTest {
                 "31977777777",
                 "maria@email.com"
         );
+    }
+
+    @AfterEach
+    void encerrar() {
+        if (banco != null) banco.shutdown();
     }
 
     @Test
