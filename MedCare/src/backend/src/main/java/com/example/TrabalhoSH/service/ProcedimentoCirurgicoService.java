@@ -2,6 +2,7 @@
 package com.example.TrabalhoSH.service;
 
 import com.example.TrabalhoSH.dominio.cirurgia.SalaCirurgica;
+import com.example.TrabalhoSH.api.cirurgia.*;
 import com.example.TrabalhoSH.enums.SituacaoProcedimento;
 import com.example.TrabalhoSH.model.ProcedimentoCirurgico;
 import com.example.TrabalhoSH.api.paciente.PacienteService;
@@ -39,6 +40,70 @@ public class ProcedimentoCirurgicoService {
         this.agenda = new ControleAgenda(jdbc);
         this.pacientes = pacientes;
         this.profissionais = profissionais;
+    }
+
+    @Transactional
+    public SalaCirurgica cadastrarSalaPorDados(CadastroSala entrada) {
+        if (entrada == null || entrada.andar() == null) {
+            throw new IllegalArgumentException("Informe os dados da sala, incluindo o andar.");
+        }
+        return cadastrarSala(new SalaCirurgica(entrada.id(), entrada.numero(), entrada.andar()));
+    }
+
+    @Transactional
+    public ProcedimentoCirurgico cadastrar(CadastroProcedimento entrada) {
+        return agenda.executar(() -> {
+            if (entrada == null || entrada.id() == null) {
+                throw new IllegalArgumentException("Identificador do procedimento é obrigatório.");
+            }
+            obrigatorio(entrada.pacienteId(), "Paciente");
+            obrigatorio(entrada.cirurgiaoId(), "Cirurgião");
+            obrigatorio(entrada.salaId(), "Sala");
+            var paciente = pacientes.obter(entrada.pacienteId());
+            var profissional = profissionais.obter(entrada.cirurgiaoId());
+            profissionais.validarHabilitacaoCirurgica(profissional);
+            var sala = obterSala(entrada.salaId());
+            // O cliente não fornece estado nem datas efetivas. Todas as validações
+            // e a gravação continuam dentro do bloqueio transacional da agenda.
+            return reservarSalaProtegida(new ProcedimentoCirurgico(entrada.id(), paciente,
+                    (Cirurgiao) profissional, entrada.descricao(), entrada.tipo(),
+                    entrada.observacoesPreOperatorias(), entrada.observacoesPosOperatorias(),
+                    entrada.dataHoraPrevista(), null, null, sala, entrada.dataHoraFimPrevista()));
+        });
+    }
+
+    @Transactional
+    public ProcedimentoCirurgico alterarSituacao(int id, AlteracaoSituacaoProcedimento entrada) {
+        if (entrada == null || entrada.situacao() == null) {
+            throw new IllegalArgumentException("Situação é obrigatória.");
+        }
+        final SituacaoProcedimento destino;
+        try {
+            destino = SituacaoProcedimento.valueOf(entrada.situacao());
+        } catch (IllegalArgumentException erro) {
+            throw new IllegalArgumentException("Situação de procedimento inválida.");
+        }
+        return agenda.executar(() -> {
+            // Mesmo a tentativa de retornar a AGENDADO verifica a existência sob o bloqueio.
+            obterProcedimento(id);
+            return switch (destino) {
+                case EM_ANDAMENTO -> iniciarProtegido(id);
+                case CONCLUIDO -> concluirProtegido(id);
+                case CANCELADO -> cancelarProtegido(id);
+                case AGENDADO -> throw new IllegalStateException("Não é permitido reagendar o procedimento.");
+            };
+        });
+    }
+
+    private static void obrigatorio(String valor, String campo) {
+        if (valor == null || valor.isBlank()) throw new IllegalArgumentException(campo + " é obrigatório.");
+    }
+
+    private SalaCirurgica obterSala(String id) {
+        return jdbc.query("SELECT * FROM salas_cirurgicas WHERE id = ?",
+                (rs, linha) -> new SalaCirurgica(rs.getString("id"), rs.getString("numero"), rs.getInt("andar")),
+                id).stream().findFirst().orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Sala cirúrgica não encontrada."));
     }
 
     /**
@@ -95,6 +160,14 @@ public class ProcedimentoCirurgicoService {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
                     "O procedimento cirúrgico é obrigatório.");
+        }
+
+        if (procedimento.getId() <= 0) throw new IllegalArgumentException("Identificador deve ser um inteiro positivo.");
+        obrigatorio(procedimento.getDescricao(), "Descrição");
+        obrigatorio(procedimento.getTipo(), "Tipo");
+        if (procedimento.getSituacao() != SituacaoProcedimento.AGENDADO
+                || procedimento.getDataHoraInicio() != null || procedimento.getDataHoraFim() != null) {
+            throw new IllegalArgumentException("Cadastro exige situação AGENDADO e datas efetivas vazias.");
         }
 
         // Verifica se paciente e cirurgião foram informados.
@@ -216,7 +289,9 @@ public class ProcedimentoCirurgicoService {
         return procedimento;
     }
 
-    private ProcedimentoCirurgico obterProcedimento(int id) {
+    @Transactional(readOnly = true)
+    public ProcedimentoCirurgico obterProcedimento(int id) {
+        if (id <= 0) throw new IllegalArgumentException("Identificador deve ser um inteiro positivo.");
         return jdbc.query("SELECT * FROM procedimentos_cirurgicos WHERE id = ?", this::mapear, id)
                 .stream().findFirst().orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
                         "Procedimento cirúrgico não encontrado."));

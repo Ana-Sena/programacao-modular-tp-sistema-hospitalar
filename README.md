@@ -22,6 +22,10 @@ Sistema de informação hospitalar desenvolvido como trabalho prático da discip
 
 ## Cartão CRC
 
+> Os relatos de etapas abaixo são históricos. A implementação atual usa JDBC,
+> agenda compartilhada transacional e API cirúrgica. Consulte as rotas, validações
+> e instruções atualizadas no [README do backend](MedCare/src/backend/README.md).
+
 ## Sprint 3 — conflitos de agendamento (etapa 1)
 
 Consultas de rotina e especializadas mantêm `data` + `horario` como início e

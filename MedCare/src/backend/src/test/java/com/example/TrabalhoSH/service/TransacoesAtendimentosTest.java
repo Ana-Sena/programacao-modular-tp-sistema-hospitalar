@@ -38,7 +38,9 @@ class TransacoesAtendimentosTest {
                 "Centro", "Belo Horizonte", "MG", "30100000"))).id();
         var entrada = new ProfissionalSaudeRequest();
         entrada.setTipo("cirurgiao");
+        entrada.setNome("Helena");
         entrada.setEspecialidade("Cardiologia");
+        entrada.setRegistroProfissional("CRM 123");
         cirurgiao = (Cirurgiao) profissionais.cadastrar(entrada);
         cirurgias.cadastrarSala(new SalaCirurgica("s1", "101", 1));
     }

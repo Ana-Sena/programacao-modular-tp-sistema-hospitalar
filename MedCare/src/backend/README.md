@@ -181,3 +181,108 @@ Os testes em H2 isolado usam instâncias diferentes, conexões independentes,
 transições incompatíveis, estados após commit/rollback, retenção do bloqueio de uma
 transação externa e mensagem de timeout. Nenhum servidor externo ou banco de
 desenvolvimento é necessário.
+
+## API cirúrgica e validações (Sprint 3, etapa 5)
+
+| Método | Caminho | Resultado |
+| --- | --- | --- |
+| POST | `/salas-cirurgicas` | Cadastra sala, 201 |
+| GET | `/salas-cirurgicas` | Lista salas na ordem de cadastro, 200 |
+| POST | `/procedimentos-cirurgicos` | Agenda procedimento, 201 e Location |
+| GET | `/procedimentos-cirurgicos` | Lista procedimentos na ordem de cadastro, 200 |
+| GET | `/procedimentos-cirurgicos/{id}` | Busca procedimento, 200 |
+| PATCH | `/procedimentos-cirurgicos/{id}/situacao` | Inicia, conclui ou cancela, 200 |
+| POST | `/profissionais` | Cadastra profissional, 201 |
+| GET | `/profissionais` | Lista profissionais, 200 |
+
+Não há exclusão física nem edição de horário. Salas usam ID textual fornecido pelo
+cliente, não vazio; número e andar são obrigatórios (zero e subsolo são permitidos).
+Procedimentos preservam o ID inteiro fornecido pelo cliente, agora validado como
+positivo, entre 1 e 2147483647. Não há geração automática desses dois IDs.
+Paciente e profissional preservam seus IDs textuais gerados no cadastro; nenhum
+ID é convertido em outro cadastro. IDs repetidos de sala/procedimento retornam 409.
+O POST de sala não fornece Location, pois só há rota de listagem de salas.
+
+Cadastro de sala (`POST /salas-cirurgicas`):
+
+```json
+{"id":"sala-1","numero":"101","andar":1}
+```
+
+Cadastro de procedimento (`POST /procedimentos-cirurgicos`): substitua os IDs de
+paciente e cirurgião abaixo pelos retornados pelos respectivos cadastros reais.
+A sala deve ter sido cadastrada antes.
+
+```json
+{
+  "id":1,
+  "pacienteId":"b5b3eb5c-654c-4caf-984d-8afbb8d7f315",
+  "cirurgiaoId":"c40d99fa-6efe-4789-9d07-952713dba4fa",
+  "salaId":"sala-1",
+  "descricao":"Procedimento programado",
+  "tipo":"Texto livre do tipo de cirurgia",
+  "observacoesPreOperatorias":"Jejum conforme orientação",
+  "observacoesPosOperatorias":null,
+  "dataHoraPrevista":"2026-12-10T08:00:00",
+  "dataHoraFimPrevista":"2026-12-10T10:00:00"
+}
+```
+
+Descrição, tipo, associações e intervalo previsto são obrigatórios; observações
+são opcionais. Datas são locais, sem fuso, com fim estritamente posterior ao início.
+O serviço consulta os cadastros reais e verifica a categoria do profissional.
+O tipo de cirurgia é texto livre: não há comparação inventada com a especialidade.
+Objetos completos, situação e datas efetivas enviados no cadastro são rejeitados
+com 400 (também campos desconhecidos). A resposta é um DTO com os mesmos campos,
+mais `situacao: "AGENDADO"`, `dataHoraInicio: null` e `dataHoraFim: null`.
+O método de serviço que recebe objetos também rejeita estado inicial adulterado.
+
+Transições (`PATCH /procedimentos-cirurgicos/1/situacao`), cada corpo em uma
+requisição separada:
+
+```json
+{"situacao":"EM_ANDAMENTO"}
+```
+
+```json
+{"situacao":"CONCLUIDO"}
+```
+
+Para cancelar um procedimento agendado ou em andamento:
+
+```json
+{"situacao":"CANCELADO"}
+```
+
+O início exige AGENDADO; a conclusão exige EM_ANDAMENTO. Não se inicia nem se
+cancela um procedimento concluído/cancelado, nem se retorna a AGENDADO.
+Repetir uma transição já aplicada retorna 409. Datas efetivas são definidas pelo
+domínio. A resposta contém o DTO completo atualizado. Não se aceitam datas ou
+outros campos adicionais na transição. O serviço mantém a leitura do estado,
+validação e gravação sob `ControleAgenda`, até commit/rollback.
+
+Profissionais exigem `tipo`, `nome` e `registroProfissional` não vazios.
+`tipo` mantém as categorias/aliases existentes: `clinicoGeral`, `especialista`,
+`cirurgiao` (também grafias com acento e separadores anteriormente aceitas).
+Especialistas e cirurgiões exigem especialidade; telefone e e-mail continuam
+opcionais. Não foram introduzidas unicidade de registro ou novas máscaras de contato.
+A compatibilidade das consultas especializadas foi preservada.
+
+Todos os erros usam `{"mensagem":"..."}`. Os advices têm escopos separados:
+`ConsultaErros` atende consultas; `HospitalErros` atende os demais controllers.
+Campos inválidos, JSON malformado e `ProfissionalIncompativelException` retornam
+400; cadastros referenciados/registro buscado inexistentes retornam 404; conflitos
+de agenda, sala, identificador e transições inválidas retornam 409. Uma falha
+inesperada de persistência retorna 500 com mensagem genérica, sem SQL ou stack trace.
+
+Verificação sem servidor externo e exclusivamente em H2 em memória:
+
+```sh
+mvn -o -Dtest=CirurgiaApiTest,ValidacoesCirurgicasTest,ProfissionalApiTest test
+mvn -o test
+```
+
+As fixtures antigas passaram a fornecer nome e registro profissional válidos.
+O teste de campos opcionais continua verificando especialidade do clínico,
+telefone e e-mail nulos; nome e registro agora verificam os valores obrigatórios.
+A configuração do banco normal e o schema não foram modificados nesta etapa.

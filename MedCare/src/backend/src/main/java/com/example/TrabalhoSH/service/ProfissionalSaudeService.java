@@ -145,6 +145,14 @@ public class ProfissionalSaudeService {
                             + "'especialista' ou 'cirurgiao'.");
         };
 
+        if (request.getNome() == null || request.getNome().isBlank()
+                || request.getRegistroProfissional() == null || request.getRegistroProfissional().isBlank()) {
+            throw new IllegalArgumentException("Nome e registro profissional são obrigatórios.");
+        }
+        if (!(profissional instanceof ClinicoGeral)
+                && (request.getEspecialidade() == null || request.getEspecialidade().isBlank())) {
+            throw new IllegalArgumentException("Especialidade é obrigatória para especialistas e cirurgiões.");
+        }
         profissional.setNome(request.getNome());
         profissional.setRegistroProfissional(
                 request.getRegistroProfissional());

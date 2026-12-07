@@ -61,13 +61,15 @@ class PersistenciaCadastrosTest {
         var service = new ProfissionalSaudeService(jdbc);
         var entrada = new ProfissionalSaudeRequest();
         entrada.setTipo("clinicoGeral");
+        entrada.setNome("Helena");
+        entrada.setRegistroProfissional("CRM 123");
         var primeiro = service.cadastrar(entrada);
         var segundo = service.cadastrar(profissional("especialista"));
         var novo = new ProfissionalSaudeService(new JdbcTemplate(banco));
         var recuperado = novo.obter(primeiro.getId());
-        assertNull(recuperado.getNome());
+        assertEquals("Helena", recuperado.getNome());
         assertNull(recuperado.getEspecialidade());
-        assertNull(recuperado.getRegistroProfissional());
+        assertEquals("CRM 123", recuperado.getRegistroProfissional());
         assertNull(recuperado.getTelefone());
         assertNull(recuperado.getEmail());
         assertEquals(java.util.List.of(primeiro.getId(), segundo.getId()),

@@ -40,7 +40,9 @@ class CompatibilidadeSchemaTest {
                     "Centro", "Belo Horizonte", "MG", "30100000")));
             var entrada = new ProfissionalSaudeRequest();
             entrada.setTipo("cirurgiao");
+            entrada.setNome("Helena");
             entrada.setEspecialidade("Cardiologia");
+            entrada.setRegistroProfissional("CRM 123");
             var profissional = profissionais.cadastrar(entrada);
             var quarto = quartos.cadastrar(new CadastroQuarto("101", 1, TipoQuarto.UTI, 1));
             var consultas = new ConsultaService(pacientes, profissionais, jdbc);

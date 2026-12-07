@@ -40,6 +40,7 @@ class PersistenciaAtendimentosTest {
         entrada.setTipo("cirurgiao");
         entrada.setNome("Helena");
         entrada.setEspecialidade("Cardiologia");
+        entrada.setRegistroProfissional("CRM 123");
         profissionalId = new ProfissionalSaudeService(jdbc).cadastrar(entrada).getId();
         cirurgias().cadastrarSala(new SalaCirurgica("sala-A", "101", 1));
     }
