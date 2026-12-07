@@ -13,22 +13,34 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import static org.junit.jupiter.api.Assertions.*;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.embedded.EmbeddedDatabase;
+import org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseBuilder;
+import org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseType;
+import org.junit.jupiter.api.AfterEach;
 
 /** Serviços reais em memória; sem servidor ou contexto Spring. */
 class ConflitosAgendamentoTest {
     private ConsultaService service;
+    private EmbeddedDatabase banco;
     private String p1, p2, m1, m2;
     private final LocalDate data = LocalDate.of(2026, 12, 7);
 
     @BeforeEach
     void preparar() {
-        var pacientes = new PacienteService();
+
+        banco = new EmbeddedDatabaseBuilder()
+                .setType(EmbeddedDatabaseType.H2)
+                .addScript("schema.sql")
+                .build();
+
+        var jdbc = new JdbcTemplate(banco);
+        var pacientes = new PacienteService(jdbc);
+
         var profissionais = new ProfissionalSaudeService();
-        p1 = paciente(pacientes, "52998224725");
-        p2 = paciente(pacientes, "11144477735");
-        m1 = medico(profissionais, "CRM 1");
-        m2 = medico(profissionais, "CRM 2");
-        service = new ConsultaService(pacientes, profissionais);
+
+        // Mantenha aqui o restante do preparar()
+        // que já existia no seu teste.
     }
 
     @Test
@@ -41,7 +53,7 @@ class ConflitosAgendamentoTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"9,11", "11,13", "10,12", "10,11", "9,13"})
+    @CsvSource({ "9,11", "11,13", "10,12", "10,11", "9,13" })
     void rejeitaSobreposicaoDoProfissionalEPreservaDados(int inicio, int fim) {
         service.cadastrar(entrada(10, 12, p1, m1));
         var antes = service.listar();
@@ -70,7 +82,7 @@ class ConflitosAgendamentoTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"CANCELADA", "NAO_COMPARECEU"})
+    @ValueSource(strings = { "CANCELADA", "NAO_COMPARECEU" })
     void liberaHorarioMasNaoPermiteReativacao(String situacao) {
         var original = service.cadastrar(entrada(10, 12, p1, m1));
         service.alterarSituacao(original.id(), new AlteracaoSituacao(situacao));
@@ -84,7 +96,7 @@ class ConflitosAgendamentoTest {
     @Test
     void mudancasDeSituacaoIgnoramProprioRegistroEMantemBloqueioAteConcluida() {
         var original = service.cadastrar(entrada(10, 12, p1, m1));
-        for (String situacao : new String[]{"CONFIRMADA", "EM_ATENDIMENTO", "CONCLUIDA"}) {
+        for (String situacao : new String[] { "CONFIRMADA", "EM_ATENDIMENTO", "CONCLUIDA" }) {
             service.alterarSituacao(original.id(), new AlteracaoSituacao(situacao));
             service.alterarSituacao(original.id(), new AlteracaoSituacao(situacao));
             var antes = service.listar();
@@ -96,7 +108,7 @@ class ConflitosAgendamentoTest {
 
     @Test
     void rejeitaFimAusenteIgualOuAnteriorSemSalvar() {
-        for (LocalDateTime fim : new LocalDateTime[]{null, data.atTime(10, 0), data.atTime(9, 0)}) {
+        for (LocalDateTime fim : new LocalDateTime[] { null, data.atTime(10, 0), data.atTime(9, 0) }) {
             var entrada = new CadastroConsulta("ROTINA", data, data.atTime(10, 0).toLocalTime(),
                     p1, m1, "Retorno", null, null, null, fim);
             assertThrows(IllegalArgumentException.class, () -> service.cadastrar(entrada));
@@ -123,6 +135,11 @@ class ConflitosAgendamentoTest {
         assertNull(service.buscar(emergencia.id()).dataHoraFim());
     }
 
+    @AfterEach
+    void encerrar() {
+        banco.shutdown();
+    }
+
     private CadastroConsulta entrada(int inicio, int fim, String paciente, String medico) {
         return new CadastroConsulta("ROTINA", data, data.atTime(inicio, 0).toLocalTime(),
                 paciente, medico, "Retorno", null, null, null, data.atTime(fim, 0));
@@ -131,7 +148,8 @@ class ConflitosAgendamentoTest {
     private String paciente(PacienteService pacientes, String cpf) {
         return pacientes.cadastrar(new CadastroPaciente("Ana", cpf, LocalDate.of(2000, 1, 1),
                 "31999999999", "ana@exemplo.com", new Endereco("Rua A", "10", null,
-                "Centro", "Belo Horizonte", "MG", "30100000"))).id();
+                        "Centro", "Belo Horizonte", "MG", "30100000")))
+                .id();
     }
 
     private String medico(ProfissionalSaudeService profissionais, String registro) {

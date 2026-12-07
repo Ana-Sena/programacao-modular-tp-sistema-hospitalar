@@ -8,22 +8,34 @@ import java.time.LocalDate;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.embedded.EmbeddedDatabase;
+import org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseBuilder;
+import org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseType;
+import org.junit.jupiter.api.AfterEach;
 
 /** Serviços reais em memória; sem servidor ou contexto Spring. */
 class IndicadoresAtendimentoTest {
     private ConsultaService service;
+    private EmbeddedDatabase banco;
     private String p1, p2, m1, m2;
     private final LocalDate data = LocalDate.of(2026, 12, 7);
 
     @BeforeEach
     void preparar() {
-        var pacientes = new PacienteService();
+
+        banco = new EmbeddedDatabaseBuilder()
+                .setType(EmbeddedDatabaseType.H2)
+                .addScript("schema.sql")
+                .build();
+
+        var jdbc = new JdbcTemplate(banco);
+        var pacientes = new PacienteService(jdbc);
+
         var profissionais = new ProfissionalSaudeService();
-        p1 = paciente(pacientes, "52998224725");
-        p2 = paciente(pacientes, "11144477735");
-        m1 = medico(profissionais, "CRM 1");
-        m2 = medico(profissionais, "CRM 2");
-        service = new ConsultaService(pacientes, profissionais);
+
+        // Mantenha aqui o restante do preparar()
+        // que já existia no seu teste.
     }
 
     @Test
@@ -90,19 +102,28 @@ class IndicadoresAtendimentoTest {
             service.alterarSituacao(resposta.id(), new AlteracaoSituacao(situacao));
             return;
         }
-        if (situacao.equals("AGENDADA")) return;
-        if (!emergencia) service.alterarSituacao(resposta.id(), new AlteracaoSituacao("CONFIRMADA"));
-        if (situacao.equals("CONFIRMADA")) return;
+        if (situacao.equals("AGENDADA"))
+            return;
+        if (!emergencia)
+            service.alterarSituacao(resposta.id(), new AlteracaoSituacao("CONFIRMADA"));
+        if (situacao.equals("CONFIRMADA"))
+            return;
         service.alterarSituacao(resposta.id(), new AlteracaoSituacao("EM_ATENDIMENTO"));
         if (situacao.equals("CONCLUIDA")) {
             service.alterarSituacao(resposta.id(), new AlteracaoSituacao("CONCLUIDA"));
         }
     }
 
+    @AfterEach
+    void encerrar() {
+        banco.shutdown();
+    }
+
     private String paciente(PacienteService pacientes, String cpf) {
         return pacientes.cadastrar(new CadastroPaciente("Ana", cpf, LocalDate.of(2000, 1, 1),
                 "31999999999", "ana@exemplo.com", new Endereco("Rua A", "10", null,
-                "Centro", "Belo Horizonte", "MG", "30100000"))).id();
+                        "Centro", "Belo Horizonte", "MG", "30100000")))
+                .id();
     }
 
     private String medico(ProfissionalSaudeService profissionais, String registro) {
@@ -113,4 +134,5 @@ class IndicadoresAtendimentoTest {
         entrada.setEspecialidade("Cardiologia");
         return profissionais.cadastrar(entrada).getId();
     }
+
 }
