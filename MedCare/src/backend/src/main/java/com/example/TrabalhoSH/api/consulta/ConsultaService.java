@@ -5,6 +5,7 @@ import com.example.TrabalhoSH.api.paciente.PacienteService;
 import com.example.TrabalhoSH.service.ProfissionalSaudeService;
 import com.example.TrabalhoSH.util.ConsultaColecoes;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.function.Function;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -17,7 +18,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
-/** Armazenamento temporário: todos os registros são perdidos ao reiniciar a aplicação. */
+/**
+ * Armazenamento temporário: todos os registros são perdidos ao reiniciar a
+ * aplicação.
+ */
 @Service
 public class ConsultaService {
 
@@ -31,7 +35,8 @@ public class ConsultaService {
         this.profissionais = profissionais;
     }
 
-    // Sincroniza leitura e alteração para não expor estados intermediários entre requisições.
+    // Sincroniza leitura e alteração para não expor estados intermediários entre
+    // requisições.
     public synchronized ConsultaResposta cadastrar(CadastroConsulta entrada) {
         if (entrada == null) {
             throw new IllegalArgumentException("Os dados do cadastro são obrigatórios.");
@@ -43,7 +48,8 @@ public class ConsultaService {
             case ROTINA -> new ConsultaRotina(entrada.data(), entrada.horario(), entrada.pacienteId(),
                     entrada.medicoResponsavelId(), entrada.motivo(), entrada.observacoes(), entrada.dataHoraFim());
             case ESPECIALIZADA -> new ConsultaEspecializada(entrada.data(), entrada.horario(), entrada.pacienteId(),
-                    entrada.medicoResponsavelId(), entrada.especialidade(), entrada.observacoes(), entrada.dataHoraFim());
+                    entrada.medicoResponsavelId(), entrada.especialidade(), entrada.observacoes(),
+                    entrada.dataHoraFim());
             case EMERGENCIA -> new AtendimentoEmergencia(entrada.data(), entrada.horario(), entrada.pacienteId(),
                     entrada.medicoResponsavelId(), prioridade);
         };
@@ -51,12 +57,14 @@ public class ConsultaService {
         pacientes.obter(atendimento.getPacienteId());
         profissionais.obter(atendimento.getMedicoResponsavelId());
         String especialidadeProfissional = atendimento instanceof ConsultaEspecializada
-                ? obterEspecialidadeProfissional(atendimento.getMedicoResponsavelId()) : null;
+                ? obterEspecialidadeProfissional(atendimento.getMedicoResponsavelId())
+                : null;
         atendimento.validarCondicoes(especialidadeProfissional);
         if (atendimento instanceof Consulta consulta) {
             validarDisponibilidade(null, consulta);
         }
-        // Só publica o registro depois de todas as validações, preservando a situação do domínio.
+        // Só publica o registro depois de todas as validações, preservando a situação
+        // do domínio.
         String id;
         do {
             id = UUID.randomUUID().toString();
@@ -72,7 +80,8 @@ public class ConsultaService {
 
     public synchronized List<ConsultaResposta> listar(String pacienteId, String medicoResponsavelId,
             String situacao) {
-        // Comparador neutro: a ordenação estável mantém a ordem de inserção da listagem original.
+        // Comparador neutro: a ordenação estável mantém a ordem de inserção da listagem
+        // original.
         return ConsultaColecoes.filtrarEOrdenar(respostas(),
                 criterios(pacienteId, medicoResponsavelId, situacao), (a, b) -> 0);
     }
@@ -81,7 +90,8 @@ public class ConsultaService {
             String medicoResponsavelId, String situacao) {
         Predicate<ConsultaResposta> filtro = criterios(pacienteId, medicoResponsavelId, situacao)
                 .and(atendimento -> atendimento.modalidade() == ModalidadeConsulta.EMERGENCIA);
-        // Usa a entrada registrada (data + horario), não o instante em que a consulta é feita.
+        // Usa a entrada registrada (data + horario), não o instante em que a consulta é
+        // feita.
         Comparator<ConsultaResposta> ordem = Comparator
                 .comparingInt((ConsultaResposta atendimento) -> ordemPrioridade(atendimento.prioridade()))
                 .thenComparing(ConsultaResposta::data)
@@ -92,9 +102,11 @@ public class ConsultaService {
 
     public synchronized ConsultasRealizadasResposta contarRealizadas(LocalDate dataInicial, LocalDate dataFinal) {
         if (dataInicial == null || dataFinal == null || dataFinal.isBefore(dataInicial)) {
-            throw new IllegalArgumentException("Informe data inicial e final, com a final igual ou posterior à inicial.");
+            throw new IllegalArgumentException(
+                    "Informe data inicial e final, com a final igual ou posterior à inicial.");
         }
-        // Não há data efetiva de realização: utiliza a data registrada da consulta, incluindo os limites.
+        // Não há data efetiva de realização: utiliza a data registrada da consulta,
+        // incluindo os limites.
         Predicate<ConsultaResposta> realizadas = criterios(null, null, SituacaoConsulta.CONCLUIDA.name())
                 .and(atendimento -> atendimento.modalidade() == ModalidadeConsulta.ROTINA
                         || atendimento.modalidade() == ModalidadeConsulta.ESPECIALIZADA)
@@ -105,14 +117,16 @@ public class ConsultaService {
     }
 
     public synchronized List<QuantidadeModalidadeResposta> contarPorModalidade(String situacao) {
-        // Sem situação, o predicado aceita todas, inclusive canceladas e não comparecimentos.
+        // Sem situação, o predicado aceita todas, inclusive canceladas e não
+        // comparecimentos.
         Predicate<ConsultaResposta> filtro = criterios(null, null, situacao);
         Function<ConsultaResposta, ModalidadeConsulta> agrupamento = ConsultaResposta::modalidade;
         Map<ModalidadeConsulta, Long> quantidades = ConsultaColecoes.contarPorGrupo(respostas(), filtro, agrupamento);
         // Percorrer o enum garante a presença das modalidades sem registros, com zero.
         return Arrays.stream(ModalidadeConsulta.values())
                 .map(modalidade -> new QuantidadeModalidadeResposta(modalidade,
-                        quantidades.getOrDefault(modalidade, 0L))).toList();
+                        quantidades.getOrDefault(modalidade, 0L)))
+                .toList();
     }
 
     private List<ConsultaResposta> respostas() {
@@ -133,7 +147,8 @@ public class ConsultaService {
             filtro = filtro.and(atendimento -> medicoResponsavelId.equals(atendimento.medicoResponsavelId()));
         }
         if (situacao != null) {
-            boolean conhecida = Arrays.stream(SituacaoConsulta.values()).anyMatch(valor -> valor.name().equals(situacao))
+            boolean conhecida = Arrays.stream(SituacaoConsulta.values())
+                    .anyMatch(valor -> valor.name().equals(situacao))
                     || Arrays.stream(SituacaoEmergencia.values()).anyMatch(valor -> valor.name().equals(situacao));
             if (!conhecida) {
                 throw new IllegalArgumentException("Situação desconhecida: " + situacao + ".");
@@ -177,13 +192,15 @@ public class ConsultaService {
             consulta.alterarSituacao(destino, especialidadeProfissional);
         } else {
             AtendimentoEmergencia emergencia = (AtendimentoEmergencia) atendimento;
-            SituacaoEmergencia destino = lerEnum(SituacaoEmergencia.class, entrada.situacao(), "Situação da emergência");
+            SituacaoEmergencia destino = lerEnum(SituacaoEmergencia.class, entrada.situacao(),
+                    "Situação da emergência");
             switch (destino) {
                 case EM_ATENDIMENTO -> emergencia.iniciarAtendimento();
                 case CONCLUIDA -> emergencia.concluirAtendimento();
                 case AGUARDANDO_AVALIACAO -> {
                     if (emergencia.getSituacao() != destino) {
-                        throw new IllegalStateException("Não é permitido retornar a emergência à espera por avaliação.");
+                        throw new IllegalStateException(
+                                "Não é permitido retornar a emergência à espera por avaliação.");
                     }
                 }
             }
@@ -201,6 +218,36 @@ public class ConsultaService {
                         consulta.getPacienteId(), consulta.getMedicoResponsavelId(),
                         outra.getDataHoraInicio(), outra.getDataHoraFim(),
                         outra.getPacienteId(), outra.getMedicoResponsavelId());
+            }
+        }
+    }
+
+    /**
+     * Verifica se uma cirurgia pode ser agendada sem conflitar
+     * com consultas já registradas para o mesmo paciente ou profissional.
+     */
+    public synchronized void validarDisponibilidadeParaCirurgia(
+            String pacienteId,
+            String profissionalId,
+            LocalDateTime inicio,
+            LocalDateTime fim) {
+
+        ValidadorAgendamento.validarIntervalo(inicio, fim);
+
+        for (Atendimento atendimento : registros.values()) {
+
+            if (atendimento instanceof Consulta consulta
+                    && Consulta.ocupaAgenda(consulta.getSituacao())) {
+
+                ValidadorAgendamento.validarConflito(
+                        inicio,
+                        fim,
+                        pacienteId,
+                        profissionalId,
+                        consulta.getDataHoraInicio(),
+                        consulta.getDataHoraFim(),
+                        consulta.getPacienteId(),
+                        consulta.getMedicoResponsavelId());
             }
         }
     }
@@ -228,4 +275,5 @@ public class ConsultaService {
                     + java.util.Arrays.toString(tipo.getEnumConstants()) + ".");
         }
     }
+
 }
