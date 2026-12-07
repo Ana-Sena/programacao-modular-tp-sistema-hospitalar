@@ -6,6 +6,9 @@
   <title>MedCare · Sistema hospitalar</title>
   <link rel="stylesheet" href="../css/style.css">
   <script defer src="../js/app.js"></script>
+  <script defer src="../js/config.js"></script>
+  <script defer src="../js/consulta-api.js"></script>
+  <script defer src="../js/consultas.js"></script>
 </head>
 <body>
   <aside class="sidebar">
@@ -16,12 +19,11 @@
       <a href="#consultas">Consultas</a><a href="#internacoes">Internações</a>
       <a href="#quartos">Quartos</a><a href="#historico">Histórico</a>
     </nav>
-    <div class="sidebar-note"><span class="status-dot"></span> Ambiente acadêmico<p>Dados fictícios para demonstração.</p></div>
+    <div class="sidebar-note"><span class="status-dot"></span> Ambiente acadêmico<p>Consultas conectadas à API. Demais telas demonstrativas.</p></div>
   </aside>
   <main>
-    <header class="topbar"><span>Gestão de atendimento</span><span class="badge">Sprint 3 · Gestão hospitalar</span></header>
-    <p id="api-message" class="info" role="status" hidden></p>
-    <p class="info prototype-note">Protótipo visual · Dados fictícios estáticos. Apenas a navegação entre telas e a visualização dos formulários estão disponíveis.</p>
+    <header class="topbar"><span>Gestão de atendimento</span><span class="badge">MedCare · Acadêmico</span></header>
+    <p class="info prototype-note">Consultas e emergências utilizam a API. As demais telas permanecem demonstrativas.</p>
     <section id="pacientes" class="screen" aria-labelledby="pacientes-title">
       <div class="page-heading">
         <div><p class="eyebrow">CUIDADO EM CADA ETAPA</p><h1 id="pacientes-title">Pacientes</h1><p class="page-description">Cadastre e acompanhe as pessoas sob seus cuidados.</p></div>
@@ -168,75 +170,30 @@
       
     </section>
     <section id="consultas" class="screen" aria-labelledby="consultas-title" hidden>
-      <div class="page-heading">
-        <div><p class="eyebrow">CUIDADO EM CADA ETAPA</p><h1 id="consultas-title">Consultas</h1><p class="page-description">Agende atendimentos e registre as observações médicas.</p></div>
-        <button type="button" disabled>+ Agendar consulta</button>
-      </div>
-      <div class="panel">
-        <div class="toolbar">
-          <div class="search"><label for="consultas-search">Buscar em consultas</label><input id="consultas-search" type="search" placeholder="Digite para buscar…" disabled></div>
-          <span class="count">2 registros</span>
-        </div>
-        <div class="table-scroll" role="region" aria-label="Lista de consultas" tabindex="0">
-          <table>
-            <caption hidden>Lista de consultas</caption>
-            <thead><tr><th scope="col">Paciente</th><th scope="col">Profissional</th><th scope="col">Data e horário</th><th scope="col">Motivo</th><th scope="col">Ações</th></tr></thead>
-            <tbody>
-              <tr>
-                <td>Ana Clara Martins</td>
-                <td>Helena Ribeiro</td>
-                <td>08/10/2026 às 09:00</td>
-                <td>Consulta de rotina</td>
-                <td><button type="button" class="row-action" disabled>Editar</button></td>
-              </tr>
-              <tr>
-                <td>Mariana Oliveira</td>
-                <td>Rafael Almeida</td>
-                <td>09/10/2026 às 14:30</td>
-                <td>Avaliação cardiológica</td>
-                <td><button type="button" class="row-action" disabled>Editar</button></td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-      <details class="form-preview panel">
-        <summary>Visualizar formulário de consultas</summary>
-        <div class="form-preview-body">
-          <h2>Agendar consulta</h2>
-          <p class="form-help">Prévia visual da primeira sprint. Campos e botões sem funcionalidade.</p>
-          <form>
-            <div class="form-grid">
-            <div class="field">
-              <label for="consultas-paciente">Paciente</label>
-              <select id="consultas-paciente" disabled><option>Selecione…</option><option>Ana Clara Martins</option><option>João Pedro Souza</option><option>Mariana Oliveira</option></select>
-            </div>
-            <div class="field">
-              <label for="consultas-profissional">Profissional responsável</label>
-              <select id="consultas-profissional" disabled><option>Selecione…</option><option>Helena Ribeiro · Clínica médica</option><option>Rafael Almeida · Cardiologia</option></select>
-            </div>
-            <div class="field">
-              <label for="consultas-data">Data</label>
-              <input id="consultas-data" type="date" disabled>
-            </div>
-            <div class="field">
-              <label for="consultas-horario">Horário</label>
-              <input id="consultas-horario" type="time" disabled>
-            </div>
-            <div class="field">
-              <label for="consultas-motivo">Motivo</label>
-              <input id="consultas-motivo" type="text" disabled>
-            </div>
-            <div class="field full">
-              <label for="consultas-observacoes">Observações médicas</label>
-              <textarea id="consultas-observacoes" disabled></textarea>
-            </div>
-            </div>
-            <div class="form-actions"><button type="button" class="secondary" disabled>Cancelar</button><button type="button" disabled>Salvar registro</button></div>
-          </form>
-        </div>
+      <div class="page-heading"><div><p class="eyebrow">CUIDADO EM CADA ETAPA</p><h1 id="consultas-title">Consultas e emergências</h1><p class="page-description">Cadastre e acompanhe os atendimentos da API.</p></div><button id="c-novo" type="button">+ Novo atendimento</button></div>
+      <p class="info">Registros temporários: serão perdidos quando o backend reiniciar. Cirurgias não estão incluídas.</p>
+      <p id="c-mensagem" role="status" aria-live="polite"></p>
+      <p id="c-catalogos-status" role="status"></p>
+      <datalist id="c-pacientes"></datalist><datalist id="c-profissionais"></datalist>
+      <details id="c-cadastro" class="form-preview panel">
+        <summary>Cadastrar atendimento</summary><div class="form-preview-body">
+        <p class="form-help">Use os IDs dos cadastros reais sugeridos. Emergências registram a entrada e podem iniciar diretamente, sem agendamento ou confirmação.</p>
+        <form id="c-form"><div class="form-grid">
+<div class="field"><label for="c-modalidade">Modalidade</label><select id="c-modalidade" name="modalidade"><option value="ROTINA">Rotina</option><option value="ESPECIALIZADA">Especializada</option><option value="EMERGENCIA">Emergência</option></select></div><div class="field"><label for="c-pacienteId">Paciente — identificador</label><input id="c-pacienteId" name="pacienteId" type="text" list="c-pacientes" required></div><div class="field"><label for="c-medicoResponsavelId">Profissional responsável — identificador</label><input id="c-medicoResponsavelId" name="medicoResponsavelId" type="text" list="c-profissionais" required></div><div class="field"><label for="c-data">Data da consulta / entrada</label><input id="c-data" name="data" type="date" required></div><div class="field"><label for="c-horario">Horário da consulta / entrada</label><input id="c-horario" name="horario" type="time" required step="1"></div><div data-modalidades="ROTINA ESPECIALIZADA"><div class="field"><label for="c-dataHoraFim">Término da consulta</label><input id="c-dataHoraFim" name="dataHoraFim" type="datetime-local" required step="1"></div></div><div data-modalidades="ROTINA"><div class="field"><label for="c-motivo">Motivo</label><input id="c-motivo" name="motivo" type="text" required></div></div><div data-modalidades="ESPECIALIZADA" hidden><div class="field"><label for="c-especialidade">Especialidade da consulta</label><input id="c-especialidade" name="especialidade" type="text" required disabled></div></div><div data-modalidades="EMERGENCIA" hidden><div class="field"><label for="c-prioridade">Prioridade</label><select id="c-prioridade" name="prioridade"><option value="CRITICA">Crítica</option><option value="ALTA">Alta</option><option value="MODERADA">Moderada</option><option value="BAIXA">Baixa</option></select></div></div><div class="field full" data-modalidades="ROTINA ESPECIALIZADA"><label for="c-observacoes">Observações</label><textarea id="c-observacoes" name="observacoes"></textarea></div>
+        </div><div class="form-actions"><button type="reset" class="secondary">Limpar formulário</button><button type="submit">Salvar atendimento</button></div></form></div>
       </details>
-      
+      <div class="panel c-panel"><form id="c-filtros" class="toolbar">
+<div class="field"><label for="c-visao">Listagem</label><select id="c-visao" name="visao"><option value="todos">Todos os atendimentos</option><option value="emergencias">Emergências por prioridade</option></select></div><div class="field"><label for="c-f-paciente">Paciente — ID</label><input id="c-f-paciente" name="f-paciente" type="text" list="c-pacientes"></div><div class="field"><label for="c-f-profissional">Profissional — ID</label><input id="c-f-profissional" name="f-profissional" type="text" list="c-profissionais"></div><div class="field"><label for="c-f-situacao">Situação</label><select id="c-f-situacao" name="f-situacao"><option value="">Todas as situações</option><option value="AGENDADA">Agendada</option><option value="CONFIRMADA">Confirmada</option><option value="EM_ATENDIMENTO">Em atendimento</option><option value="CONCLUIDA">Concluída</option><option value="CANCELADA">Cancelada</option><option value="NAO_COMPARECEU">Não compareceu</option><option value="AGUARDANDO_AVALIACAO">Aguardando avaliação</option></select></div><button type="submit">Aplicar filtros</button><button type="button" id="c-limpar" class="secondary">Limpar filtros</button><button type="button" id="c-atualizar" class="secondary">Atualizar dados</button></form>
+      <p id="c-lista-status" role="status" class="info"></p>
+      <div class="table-scroll" role="region" aria-label="Atendimentos da API" tabindex="0"><table><thead><tr><th>ID / modalidade</th><th>Paciente / profissional</th><th>Início / término</th><th>Detalhes</th><th>Situação / prioridade</th><th>Ações</th></tr></thead><tbody id="c-linhas"></tbody></table></div></div>
+      <div class="panel c-panel"><div class="history-body"><h2>Indicadores</h2>
+      <p class="info">Realizadas: rotina e especializada concluídas, pela data da consulta (não há data efetiva de realização). Os limites são inclusivos. Estes indicadores são independentes dos filtros da listagem.</p>
+      <form id="c-periodo" class="form-grid">
+<div class="field"><label for="c-dataInicial">Data inicial</label><input id="c-dataInicial" name="dataInicial" type="date" required></div><div class="field"><label for="c-dataFinal">Data final</label><input id="c-dataFinal" name="dataFinal" type="date" required></div><button type="submit">Consultar realizadas</button></form><p id="c-realizadas-status" role="status"></p><p id="c-realizadas"></p>
+      <form id="c-modalidades-form" class="toolbar"><div class="field"><label for="c-indicador-situacao">Situação para contagem</label><select id="c-indicador-situacao" name="indicador-situacao"><option value="">Todas as situações</option><option value="AGENDADA">Agendada</option><option value="CONFIRMADA">Confirmada</option><option value="EM_ATENDIMENTO">Em atendimento</option><option value="CONCLUIDA">Concluída</option><option value="CANCELADA">Cancelada</option><option value="NAO_COMPARECEU">Não compareceu</option><option value="AGUARDANDO_AVALIACAO">Aguardando avaliação</option></select></div><button type="submit">Consultar modalidades</button></form>
+      <p class="info">Sem filtro de situação, conta todos os registros, inclusive cancelados e não comparecimentos.</p>
+      <p id="c-modalidades-status" role="status"></p><ul id="c-modalidades"></ul>
+      </div></div>
     </section>
     <section id="internacoes" class="screen" aria-labelledby="internacoes-title" hidden>
       <div class="page-heading">
@@ -416,7 +373,7 @@
         </div>
       </div>
     </section>
-    <footer>MedCare · Projeto acadêmico <span>Informações exclusivamente fictícias</span></footer>
+    <footer>MedCare · Projeto acadêmico <span>Dados temporários · Ambiente acadêmico</span></footer>
   </main>
 </body>
 </html>

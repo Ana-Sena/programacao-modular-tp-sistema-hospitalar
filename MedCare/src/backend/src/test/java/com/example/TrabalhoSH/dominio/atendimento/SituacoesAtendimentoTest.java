@@ -13,12 +13,12 @@ class SituacoesAtendimentoTest {
     private final LocalTime horario = LocalTime.of(10, 30);
 
     private ConsultaRotina rotina() {
-        return new ConsultaRotina(data, horario, "p1", "m1", "Retorno", null);
+        return new ConsultaRotina(data, horario, "p1", "m1", "Retorno", null, data.atTime(11, 30));
     }
 
     @Test
     void concluiAsDuasModalidadesAposConfirmacao() {
-        Consulta especializada = new ConsultaEspecializada(data, horario, "p1", "m1", "Cardiologia", null);
+        Consulta especializada = new ConsultaEspecializada(data, horario, "p1", "m1", "Cardiologia", null, data.atTime(11, 30));
         for (Consulta consulta : new Consulta[]{rotina(), especializada}) {
             assertEquals(SituacaoConsulta.AGENDADA, consulta.getSituacao());
             consulta.alterarSituacao(SituacaoConsulta.CONFIRMADA, null);
@@ -84,7 +84,7 @@ class SituacoesAtendimentoTest {
 
     @Test
     void repetirSituacaoNaoRevalidaNemModificaConsulta() {
-        Consulta consulta = new ConsultaEspecializada(data, horario, "p1", "m1", "Cardiologia", null);
+        Consulta consulta = new ConsultaEspecializada(data, horario, "p1", "m1", "Cardiologia", null, data.atTime(11, 30));
         consulta.alterarSituacao(SituacaoConsulta.AGENDADA, null);
         consulta.alterarSituacao(SituacaoConsulta.CONFIRMADA, null);
         consulta.alterarSituacao(SituacaoConsulta.CONFIRMADA, null);
@@ -96,9 +96,9 @@ class SituacoesAtendimentoTest {
     @Test
     void falhaDeValidacaoPreservaConsultaConfirmada() {
         Consulta[] invalidas = {
-            new ConsultaRotina(data, horario, "p1", "m1", " ", null),
-            new ConsultaRotina(null, horario, "p1", "m1", "Retorno", null),
-            new ConsultaEspecializada(data, horario, "p1", "m1", "Cardiologia", null)
+            new ConsultaRotina(data, horario, "p1", "m1", " ", null, data.atTime(11, 30)),
+            new ConsultaRotina(null, horario, "p1", "m1", "Retorno", null, data.atTime(11, 30)),
+            new ConsultaEspecializada(data, horario, "p1", "m1", "Cardiologia", null, data.atTime(11, 30))
         };
         for (Consulta consulta : invalidas) {
             consulta.alterarSituacao(SituacaoConsulta.CONFIRMADA, null);

@@ -20,96 +20,149 @@ Sistema de informação hospitalar desenvolvido como trabalho prático da discip
 - H2 para persistência de pacientes, quartos e internações
 - HTML, CSS e JavaScript para a interface
 
-## Pré-requisitos
+## Cartão CRC
 
-- JDK 21
-- Maven
-- Node.js e npm, para servir a interface localmente
+## Sprint 3 — conflitos de agendamento (etapa 1)
 
-## Como executar
+Consultas de rotina e especializadas mantêm `data` + `horario` como início e
+passam a exigir `dataHoraFim` (`LocalDateTime`) no cadastro e nos construtores.
+Exemplo: `data: "2026-12-07"`, `horario: "23:00:00"`,
+`dataHoraFim: "2026-12-08T01:00:00"`. O fim também aparece na resposta da API.
+São horários locais, sem fuso, seguindo a representação existente. Não há duração
+padrão: clientes precisam informar o fim, estritamente posterior ao início.
+O intervalo é `[início, fim)`, permitindo consultas consecutivas e a passagem da meia-noite.
 
-A aplicação usa dois terminais: um para a API e outro para a interface.
+`ValidadorAgendamento`, em `dominio.atendimento`, valida intervalos e compara
+um par de atendimentos pelos IDs existentes de paciente e profissional, sem
+armazenar dados. Alexia pode reutilizar `validarIntervalo` e `validarConflito`.
+O chamador deve selecionar registros que ocupam a agenda, excluir o próprio ID
+nas alterações e executar validação e gravação sob a mesma proteção de concorrência.
+`ConsultaService` faz isso com os métodos sincronizados e o mapa já existente;
+valida antes de salvar ou alterar a situação. `CANCELADA` e `NAO_COMPARECEU` não
+bloqueiam; todas as outras situações, inclusive `CONCLUIDA`, bloqueiam o intervalo
+registrado. O fluxo existente continua proibindo reativar consultas canceladas.
+Não existe edição de data, horário, paciente ou profissional nesta API.
 
-### 1. Iniciar a API
+`AtendimentoIndisponivelException` estende `IllegalStateException` e aproveita o
+tratamento HTTP 409 de `ConsultaErros`, sem criar outro tratamento global.
+Emergências permanecem sem agendamento prévio e sem fim obrigatório; não participam
+desta validação de agenda, nem recebem novas regras de alocação de recursos.
 
-Na raiz do repositório, execute:
+Pendências com Alexia: `ProcedimentoCirurgico` é separado de `Atendimento` e não
+possui armazenamento compartilhado com consultas. Conflitos entre cirurgias e
+consultas **ainda não estão resolvidos**. A integração precisará definir o fim
+previsto da cirurgia (sem confundi-lo com o fim real), adaptar as associações aos
+mesmos IDs, consultar ambos os módulos e garantir atomicidade entre validar e
+salvar. O tratamento de exceções da futura API cirúrgica também deverá reconhecer
+a exceção. O frontend deverá enviar `dataHoraFim`; não foi alterado nesta etapa.
 
-```powershell
+Testes unitários desta etapa, sem servidor, banco ou contexto Spring:
+
+```sh
 cd MedCare/src/backend
-mvn spring-boot:run
+mvn -o -Dtest=ConflitosAgendamentoTest,AtendimentoTest,SituacoesAtendimentoTest test
 ```
 
-A API estará disponível em `http://localhost:8080`. O banco H2 é criado em `MedCare/src/backend/data/medcare.mv.db` e mantém pacientes, quartos e internações entre execuções.
+## Sprint 3 — filtros e ordenação de emergências (etapa 2)
 
-### 2. Iniciar a interface
+`GET /consultas` aceita os parâmetros opcionais `pacienteId`,
+`medicoResponsavelId` e `situacao`. Os filtros são combinados com `Predicate.and`:
+quando mais de um é informado, todos precisam corresponder. Sem parâmetros,
+a listagem mantém os registros e a ordem de inserção anteriores.
 
-Em outro terminal, execute:
-
-```powershell
-cd MedCare/src/frontend/assents
-npx --yes http-server -p 5500
-```
-
-Acesse `http://localhost:5500/templates/` no navegador. Na primeira execução, o `npx` pode baixar o pacote `http-server`.
-
-### 3. Cadastrar um profissional para internações
-
-O cadastro de internação exige um profissional existente. Como o módulo de profissionais ainda mantém os registros em memória, cadastre um profissional pela API após iniciar o backend caso a lista de profissionais esteja vazia:
-
-```powershell
-Invoke-RestMethod -Method Post -Uri http://localhost:8080/profissionais `
-  -ContentType "application/json" `
-  -Body '{"tipo":"especialista","nome":"Maria","registroProfissional":"CRM-MG 456","especialidade":"Ortopedia","telefone":"31999999999","email":"maria@exemplo.com"}'
-```
-
-Depois, recarregue a interface para atualizar a lista de profissionais.
-
-## Testes
-
-Na pasta `MedCare/src/backend`, execute:
-
-```powershell
-mvn test
-```
-
-A suíte usa H2 em memória para não alterar o banco de desenvolvimento.
-
-## API
-
-A API base é `http://localhost:8080`. Os principais recursos são:
-
-| Método | Caminho | Descrição |
-| --- | --- | --- |
-| `GET`, `POST` | `/pacientes` | Listar e cadastrar pacientes |
-| `GET`, `PUT` | `/pacientes/{id}` | Consultar e atualizar paciente |
-| `GET`, `POST` | `/quartos` | Listar e cadastrar quartos |
-| `GET` | `/quartos/disponiveis` | Listar quartos que ainda têm vagas |
-| `GET` | `/quartos/ocupados` | Listar quartos lotados |
-| `GET` | `/quartos/indicadores` | Consultar indicadores de quartos e vagas |
-| `GET`, `POST` | `/internacoes` | Consultar histórico e registrar internação |
-| `GET` | `/internacoes/{id}` | Consultar uma internação |
-| `PATCH` | `/internacoes/{id}/situacao` | Registrar alta |
-| `GET`, `POST` | `/profissionais` | Listar e cadastrar profissionais |
-| `GET`, `POST` | `/consultas` | Listar e cadastrar consultas |
-
-As datas da API usam o formato `AAAA-MM-DD`. Os erros retornam JSON no formato `{"mensagem":"Descrição do erro."}`. Detalhes dos contratos de pacientes, quartos e internações estão no [README do backend](MedCare/src/backend/README.md).
-
-## Estrutura do projeto
+Exemplos (substitua os IDs pelos valores dos cadastros):
 
 ```text
-MedCare/
-├── docs/                 Diagramas e documentação
-└── src/
-    ├── backend/          API Spring Boot e testes JUnit
-    └── frontend/         Interface HTML, CSS e JavaScript
+GET /consultas?pacienteId=p1
+GET /consultas?medicoResponsavelId=m1
+GET /consultas?pacienteId=p1&medicoResponsavelId=m1&situacao=AGENDADA
+GET /consultas/emergencias
+GET /consultas/emergencias?pacienteId=p1&situacao=AGUARDANDO_AVALIACAO
 ```
 
-## Equipe
+`GET /consultas/emergencias` aceita os mesmos filtros, inclui somente emergências
+e ordena explicitamente por CRITICA, ALTA, MODERADA, BAIXA (sem `ordinal()`).
+O desempate usa `data` e `horario` de entrada registrados, do mais antigo ao mais
+recente, e depois o ID em ordem lexicográfica. Sem filtro de situação, inclui
+todas as situações de emergência, inclusive concluídas.
 
-- [Alexia Andrade](https://github.com/aalexiaandrade)
-- [Ana Júlia Sena](https://github.com/Ana-Sena)
-- [Evelyn Costa](https://github.com/Evycostzocn)
+As situações aceitas são os nomes exatos dos enums existentes: AGENDADA,
+CONFIRMADA, EM_ATENDIMENTO, CONCLUIDA, CANCELADA, NAO_COMPARECEU e
+AGUARDANDO_AVALIACAO. Uma situação conhecida sem registros correspondentes
+retorna `[]`, inclusive AGENDADA na rota de emergências. IDs textuais são aceitos;
+IDs numéricos devem ser positivos, seguindo a validação já usada no domínio.
+Parâmetro informado vazio ou situação desconhecida retorna HTTP 400 pelo
+`ConsultaErros` existente. Não se consulta a existência de paciente ou profissional
+para buscar: um ID válido sem registros retorna HTTP 200 com `[]`.
 
-## Diagrama UML
+Ana e Alexia podem usar `ConsultaColecoes.filtrarEOrdenar(colecao, predicado,
+comparador)`, em `util`, com os tipos dos próprios módulos. A operação genérica
+não depende de controller, Spring ou armazenamento; produz uma nova lista não
+modificável, sem reorganizar ou remover elementos da coleção original. Não faz
+cópia profunda dos elementos. No serviço de consultas, os elementos são DTOs de
+resposta imutáveis. Um comparador neutro `(a, b) -> 0` preserva a ordem original;
+comparadores encadeados com `thenComparing` definem os desempates.
 
-[Diagrama UML do MedCare](MedCare/docs/Diagrama%20UML%20-%20MedCare.pdf)
+Essas rotas consultam exclusivamente o mapa existente de `ConsultaService`:
+rotina, especializada e emergência. Cirurgias não compartilham esse armazenamento
+e não estão incluídas; sua integração permanece pendente. As regras de conflitos,
+compatibilidade, `dataHoraFim` e transições de situação não foram alteradas.
+
+Verificação desta etapa, incluindo os testes relacionados da etapa anterior:
+
+```sh
+cd MedCare/src/backend
+mvn -o -Dtest=ConsultaColecoesTest,FiltrosAtendimentoTest,ConsultaApiTest,ConflitosAgendamentoTest,AtendimentoTest,SituacoesAtendimentoTest test
+```
+
+Os testes de API usam MockMvc isolado, sem servidor, banco ou contexto Spring completo.
+
+## Sprint 3 — indicadores de atendimentos (etapa 3)
+
+`GET /consultas/indicadores/realizadas?dataInicial=2026-12-01&dataFinal=2026-12-31`
+conta somente ROTINA e ESPECIALIZADA em situação CONCLUIDA, incluindo ambas as
+datas. As duas datas são obrigatórias, em formato ISO AAAA-MM-DD; datas inexistentes,
+ausentes ou período invertido retornam HTTP 400 pelo tratamento existente.
+Um período de um único dia é válido. Sem resultados, retorna HTTP 200 com zero:
+
+```json
+{"dataInicial":"2026-12-01","dataFinal":"2026-12-31","quantidade":0}
+```
+
+Limitação: não existe data efetiva de realização nas consultas. O indicador usa
+`data`, a data registrada da consulta, e não a data da mudança para CONCLUIDA nem
+`dataHoraFim` (fim do intervalo agendado). Emergências não entram nessa contagem.
+
+`GET /consultas/indicadores/por-modalidade` conta todos os registros do mapa atual,
+inclusive cancelados e não comparecimentos. Todas as modalidades aparecem, mesmo
+sem registros. Exemplo verificado com MockMvc, com uma rotina concluída e uma
+emergência aguardando avaliação:
+
+```json
+[
+  {"modalidade":"ROTINA","quantidade":1},
+  {"modalidade":"ESPECIALIZADA","quantidade":0},
+  {"modalidade":"EMERGENCIA","quantidade":1}
+]
+```
+
+O filtro opcional `?situacao=CONCLUIDA` reutiliza os enums e a validação dos filtros
+existentes. No exemplo acima, passa a contar zero emergências. Situação desconhecida
+ou vazia retorna HTTP 400. Situação válida sem resultados retorna todas as modalidades
+com zero. Não há filtro de período neste segundo indicador.
+
+`ConsultaColecoes.contar` recebe um `Predicate` e `contarPorGrupo` recebe `Predicate`
+e `Function`: o primeiro seleciona os registros e a função determina a chave de
+agrupamento. O serviço utiliza essas operações de fato; são genéricas, independentes
+de Spring e não alteram a coleção original. As contagens usam `long`.
+
+Os indicadores abrangem apenas o armazenamento de `ConsultaService`. Cirurgias
+continuam separadas e não são incluídas; não há integração ou persistência nova.
+As regras de agendamento, compatibilidade e situações permanecem inalteradas.
+
+Testes relacionados às consultas, sem servidor, banco ou contexto Spring completo:
+
+```sh
+cd MedCare/src/backend
+mvn -o -Dtest=IndicadoresAtendimentoTest,ConsultaColecoesTest,FiltrosAtendimentoTest,ConsultaApiTest,ConflitosAgendamentoTest,AtendimentoTest,SituacoesAtendimentoTest test
+```

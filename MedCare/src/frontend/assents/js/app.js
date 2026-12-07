@@ -1,4 +1,5 @@
 // Pacientes, internações, quartos e histórico conectados à API do MedCare.
+// Navegação compartilhada entre telas; a integração de consultas fica em consultas.js.
 (function () {
   'use strict';
 

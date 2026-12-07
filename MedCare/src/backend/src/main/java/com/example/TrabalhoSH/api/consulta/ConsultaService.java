@@ -3,6 +3,12 @@ package com.example.TrabalhoSH.api.consulta;
 import com.example.TrabalhoSH.dominio.atendimento.*;
 import com.example.TrabalhoSH.api.paciente.PacienteService;
 import com.example.TrabalhoSH.service.ProfissionalSaudeService;
+import com.example.TrabalhoSH.util.ConsultaColecoes;
+import java.time.LocalDate;
+import java.util.function.Function;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.function.Predicate;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -35,9 +41,9 @@ public class ConsultaService {
                 : lerEnum(PrioridadeEmergencia.class, entrada.prioridade(), "Prioridade");
         Atendimento atendimento = switch (modalidade) {
             case ROTINA -> new ConsultaRotina(entrada.data(), entrada.horario(), entrada.pacienteId(),
-                    entrada.medicoResponsavelId(), entrada.motivo(), entrada.observacoes());
+                    entrada.medicoResponsavelId(), entrada.motivo(), entrada.observacoes(), entrada.dataHoraFim());
             case ESPECIALIZADA -> new ConsultaEspecializada(entrada.data(), entrada.horario(), entrada.pacienteId(),
-                    entrada.medicoResponsavelId(), entrada.especialidade(), entrada.observacoes());
+                    entrada.medicoResponsavelId(), entrada.especialidade(), entrada.observacoes(), entrada.dataHoraFim());
             case EMERGENCIA -> new AtendimentoEmergencia(entrada.data(), entrada.horario(), entrada.pacienteId(),
                     entrada.medicoResponsavelId(), prioridade);
         };
@@ -47,6 +53,9 @@ public class ConsultaService {
         String especialidadeProfissional = atendimento instanceof ConsultaEspecializada
                 ? obterEspecialidadeProfissional(atendimento.getMedicoResponsavelId()) : null;
         atendimento.validarCondicoes(especialidadeProfissional);
+        if (atendimento instanceof Consulta consulta) {
+            validarDisponibilidade(null, consulta);
+        }
         // Só publica o registro depois de todas as validações, preservando a situação do domínio.
         String id;
         do {
@@ -58,8 +67,90 @@ public class ConsultaService {
     }
 
     public synchronized List<ConsultaResposta> listar() {
+        return listar(null, null, null);
+    }
+
+    public synchronized List<ConsultaResposta> listar(String pacienteId, String medicoResponsavelId,
+            String situacao) {
+        // Comparador neutro: a ordenação estável mantém a ordem de inserção da listagem original.
+        return ConsultaColecoes.filtrarEOrdenar(respostas(),
+                criterios(pacienteId, medicoResponsavelId, situacao), (a, b) -> 0);
+    }
+
+    public synchronized List<ConsultaResposta> listarEmergencias(String pacienteId,
+            String medicoResponsavelId, String situacao) {
+        Predicate<ConsultaResposta> filtro = criterios(pacienteId, medicoResponsavelId, situacao)
+                .and(atendimento -> atendimento.modalidade() == ModalidadeConsulta.EMERGENCIA);
+        // Usa a entrada registrada (data + horario), não o instante em que a consulta é feita.
+        Comparator<ConsultaResposta> ordem = Comparator
+                .comparingInt((ConsultaResposta atendimento) -> ordemPrioridade(atendimento.prioridade()))
+                .thenComparing(ConsultaResposta::data)
+                .thenComparing(ConsultaResposta::horario)
+                .thenComparing(ConsultaResposta::id);
+        return ConsultaColecoes.filtrarEOrdenar(respostas(), filtro, ordem);
+    }
+
+    public synchronized ConsultasRealizadasResposta contarRealizadas(LocalDate dataInicial, LocalDate dataFinal) {
+        if (dataInicial == null || dataFinal == null || dataFinal.isBefore(dataInicial)) {
+            throw new IllegalArgumentException("Informe data inicial e final, com a final igual ou posterior à inicial.");
+        }
+        // Não há data efetiva de realização: utiliza a data registrada da consulta, incluindo os limites.
+        Predicate<ConsultaResposta> realizadas = criterios(null, null, SituacaoConsulta.CONCLUIDA.name())
+                .and(atendimento -> atendimento.modalidade() == ModalidadeConsulta.ROTINA
+                        || atendimento.modalidade() == ModalidadeConsulta.ESPECIALIZADA)
+                .and(atendimento -> !atendimento.data().isBefore(dataInicial)
+                        && !atendimento.data().isAfter(dataFinal));
+        return new ConsultasRealizadasResposta(dataInicial, dataFinal,
+                ConsultaColecoes.contar(respostas(), realizadas));
+    }
+
+    public synchronized List<QuantidadeModalidadeResposta> contarPorModalidade(String situacao) {
+        // Sem situação, o predicado aceita todas, inclusive canceladas e não comparecimentos.
+        Predicate<ConsultaResposta> filtro = criterios(null, null, situacao);
+        Function<ConsultaResposta, ModalidadeConsulta> agrupamento = ConsultaResposta::modalidade;
+        Map<ModalidadeConsulta, Long> quantidades = ConsultaColecoes.contarPorGrupo(respostas(), filtro, agrupamento);
+        // Percorrer o enum garante a presença das modalidades sem registros, com zero.
+        return Arrays.stream(ModalidadeConsulta.values())
+                .map(modalidade -> new QuantidadeModalidadeResposta(modalidade,
+                        quantidades.getOrDefault(modalidade, 0L))).toList();
+    }
+
+    private List<ConsultaResposta> respostas() {
         return registros.entrySet().stream()
                 .map(registro -> ConsultaResposta.de(registro.getKey(), registro.getValue())).toList();
+    }
+
+    private static Predicate<ConsultaResposta> criterios(String pacienteId,
+            String medicoResponsavelId, String situacao) {
+        Predicate<ConsultaResposta> filtro = atendimento -> true;
+        // Cada and exige que TODOS os parâmetros informados sejam satisfeitos.
+        if (pacienteId != null) {
+            Atendimento.validarIdentificador(pacienteId, "Identificador do paciente");
+            filtro = filtro.and(atendimento -> pacienteId.equals(atendimento.pacienteId()));
+        }
+        if (medicoResponsavelId != null) {
+            Atendimento.validarIdentificador(medicoResponsavelId, "Identificador do médico responsável");
+            filtro = filtro.and(atendimento -> medicoResponsavelId.equals(atendimento.medicoResponsavelId()));
+        }
+        if (situacao != null) {
+            boolean conhecida = Arrays.stream(SituacaoConsulta.values()).anyMatch(valor -> valor.name().equals(situacao))
+                    || Arrays.stream(SituacaoEmergencia.values()).anyMatch(valor -> valor.name().equals(situacao));
+            if (!conhecida) {
+                throw new IllegalArgumentException("Situação desconhecida: " + situacao + ".");
+            }
+            filtro = filtro.and(atendimento -> situacao.equals(atendimento.situacao()));
+        }
+        return filtro;
+    }
+
+    private static int ordemPrioridade(PrioridadeEmergencia prioridade) {
+        // Ordem clínica explícita, independente da posição das constantes no enum.
+        return switch (prioridade) {
+            case CRITICA -> 0;
+            case ALTA -> 1;
+            case MODERADA -> 2;
+            case BAIXA -> 3;
+        };
     }
 
     public synchronized ConsultaResposta buscar(String id) {
@@ -79,6 +170,10 @@ public class ConsultaService {
                     && destino == SituacaoConsulta.EM_ATENDIMENTO) {
                 especialidadeProfissional = obterEspecialidadeProfissional(consulta.getMedicoResponsavelId());
             }
+            // Verifica antes da mutação; a rejeição preserva a situação anterior.
+            if (Consulta.ocupaAgenda(destino)) {
+                validarDisponibilidade(id, consulta);
+            }
             consulta.alterarSituacao(destino, especialidadeProfissional);
         } else {
             AtendimentoEmergencia emergencia = (AtendimentoEmergencia) atendimento;
@@ -94,6 +189,20 @@ public class ConsultaService {
             }
         }
         return ConsultaResposta.de(id, atendimento);
+    }
+
+    private void validarDisponibilidade(String idIgnorado, Consulta consulta) {
+        ValidadorAgendamento.validarIntervalo(consulta.getDataHoraInicio(), consulta.getDataHoraFim());
+        for (var registro : registros.entrySet()) {
+            if (!registro.getKey().equals(idIgnorado)
+                    && registro.getValue() instanceof Consulta outra
+                    && Consulta.ocupaAgenda(outra.getSituacao())) {
+                ValidadorAgendamento.validarConflito(consulta.getDataHoraInicio(), consulta.getDataHoraFim(),
+                        consulta.getPacienteId(), consulta.getMedicoResponsavelId(),
+                        outra.getDataHoraInicio(), outra.getDataHoraFim(),
+                        outra.getPacienteId(), outra.getMedicoResponsavelId());
+            }
+        }
     }
 
     private Atendimento obter(String id) {
